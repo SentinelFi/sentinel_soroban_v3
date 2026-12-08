@@ -181,6 +181,8 @@ bundle so the chain is touched once.
   denying the buyer a 100 USDC payout and moving their premium to vault yield.
   Re-affirming that residual now means accepting a false negative against
   buyers, not merely accepting void-path income.
+  *(`14-day-void-as-on-time` re-affirmed 2026-12-08 as the documented default
+  — `spec/adjudication_policy.md`. The other three residuals are still open.)*
 - [ ] **[contract] Make the 14-day void dispute-aware.**
   `controller/src/settle.rs:219` voids a still-`NotInitiated` flight by settling
   it **on-time**, and that settlement is terminal:
@@ -193,12 +195,15 @@ bundle so the chain is touched once.
   a hard "adjudicate within 14 days" SLA and document that instead. The
   off-chain half is split out under *Off-chain tooling* and *Incident response*;
   the ASA287 evidence is recorded there.
+  *(2026-12-08: decided there is no manual adjudication and no dispute path
+  at all — `spec/adjudication_policy.md` — so there is nothing for a
+  suppression to wait on. Not needed unless that decision changes.)*
 - [ ] Re-audit the bundle (5 prior audit rounds are on the current code; the
   upgrade invalidates that coverage for changed modules).
 
 ## Mainnet cutover (config must fail closed)
 
-- [ ] **Fail-closed network config.** `dapp/api/_lib/config.ts` and
+- [x] **Fail-closed network config.** `dapp/api/_lib/config.ts` and
   `governance/config.ts` silently default RPC, passphrase, and all five
   contract IDs to testnet when env vars are missing — a typo'd Vercel var
   means crons sign against testnet while `/api/status/alert` reports healthy.
@@ -207,6 +212,29 @@ bundle so the chain is touched once.
   intended network, and add a build-time assertion that
   `PUBLIC_STELLAR_NETWORK=PUBLIC` implies all `PUBLIC_*_ID` set (also keeps
   the +MINT faucet gate consistent — it keys on a different var than signing).
+  - **Implemented 2026-12-08, not yet deployed.** One source of truth,
+    `dapp/api/_lib/network.ts` (rules in `network_rules.ts`): no defaults
+    anywhere server-side — both config loaders, the exposure helper, the
+    admin balances Horizon host, and the seed / wipe / revive / backfill
+    scripts all go through it. `PUBLIC_STELLAR_NETWORK` is the declared
+    network for server and frontend alike (so the faucet gate and signing
+    now key on the same variable); the passphrase must be that network's,
+    the RPC endpoint is asked which network it serves, each contract ID
+    must exist there, and frontend/server IDs must agree where both are
+    visible. `/api/cron/health` reports `declaredNetwork`, `rpcNetwork` and
+    `configProblems` (`ok:false` on any); `/api/status/alert` lists them and
+    answers 503. `vite build` refuses an incomplete or testnet-flavoured
+    `PUBLIC` build; `contracts/ids.ts` has no fallback on `PUBLIC`.
+    Regression cover: `npm run test:config` (in CI), a CI step proving the
+    build refusal, and a post-deploy health check in `deploy.yml`.
+  - **Before this deploys:** the testnet Vercel project must have
+    `STELLAR_RPC_URL` and `STELLAR_NETWORK_PASSPHRASE` set — `DEPLOYMENT.md`
+    never listed them, so production has most likely been running on the
+    removed defaults — alongside `PUBLIC_STELLAR_NETWORK` and the five
+    contract IDs. Without them the deploy fails closed (by design).
+  - **Not covered here** (their own items): CSP origins, the Horizon host
+    hardcoded in `src/util/wallet.ts`, and the testnet RPC shown in the
+    Keepers page copy.
 - [ ] **CSP `connect-src` is testnet-pinned** (`dapp/vercel.json`): a mainnet
   build cannot reach RPC/Horizon at all. Update origins at cutover; validate a
   full enforcing CSP on a preview deploy (deferred from the 2026-07-30
@@ -399,7 +427,8 @@ bundle so the chain is touched once.
   `admin/airports.ts` exists to manage them, so widening the matrix would
   silently misprice every new-airport route. At minimum warn on the unmapped
   branch; better, fail the pricing run.
-- [ ] **Pin the soak harness browser to UTC.** `browser/context.ts:38` calls
+- [x] **Pin the soak harness browser to UTC.** *(Done 2026-12-08:
+  `timezoneId: "UTC"` on every actor context.)* `browser/context.ts:38` called
   `newContext()` with no `timezoneId`, so it inherits the host zone and its
   results depend on when and where it is run. It drives the local calendar
   via `[data-day="${dateISO}"]` where `dateISO` is a UTC date — so on a
@@ -655,8 +684,8 @@ bundle so the chain is touched once.
   degrading ops dashboards. Needs an availability/staleness check on
   `vault_history` writes alongside the ingest cron above.
 
-- [ ] **Soak harness: the stale-cron check false-alarms on every 2-hourly
-  job.** `tests/e2e_live/scenarios/poll.ts:139` queries cron runs from a
+- [x] **Soak harness: the stale-cron check false-alarms on every 2-hourly
+  job.** *(Done 2026-12-08: lookback now derives from 2x the slowest cadence.)* `tests/e2e_live/scenarios/poll.ts:139` queries cron runs from a
   fixed 2-hour lookback (`now - 2 * 3600_000`) but then compares each job
   against 2x ITS OWN cadence. For `weather` and `fetcher` (both `*/2` hours,
   so a 240-minute tolerance) any run aged between 120 and 240 minutes falls
@@ -752,14 +781,24 @@ logic in the entire frontend is `FlightCalendar.tsx`.
   (re-check seeded idents against AeroAPI schedules; pause/retire reassigned
   ones).
 
-## Incident response (no runbook exists in the repo today)
+## Incident response
 
-- [ ] **One-page incident runbook + `pause_all`/`unpause_all` script.** Pausing
+- [x] **One-page incident runbook + `pause_all`/`unpause_all` script.** Pausing
   is five owner-signed txs with an order-sensitive trap (controller must pause
   before or with the oracle; governance-only pause is counterproductive).
   Include: the pause-set rule, the never-evict-a-pending-flight rule, and the
   oracle-outage procedure (pause the vault before an outage threatens the 6h
   pricing delay; pause the Controller well before day-14 voids).
+  **Written and rehearsed on testnet 2026-12-08.** Runbook: `spec/incident_runbook.md`.
+  Tool: `npm run pause:status | pause:all | unpause:all` from `dapp/`
+  (`dapp/scripts/pause_all.ts`; ordering rules in `scripts/ops/pause_plan.ts`,
+  covered by `npm run test:ops` in CI). Verified read-only against the live
+  testnet deployment: status, dry-run plans, and every refusal (unsound
+  subset, wrong identity, missing/wrong `--network`, contract IDs that differ
+  from `deployments/`). Then run for real: all five paused, confirmed, and
+  unpaused in 65s (transactions in the runbook's rehearsal log). Still worth
+  doing before mainnet: the same drill by whoever is on call, from their own
+  machine, held long enough to see the monitor page.
 - [ ] **Oracle key compromise procedure.** Rotating `set_oracle` does NOT
   revoke outstanding sale auths (up to 24h, temporary storage, not enumerable
   on-chain). Either build the `close_sale` sweep tool (reconstruct open
@@ -772,7 +811,7 @@ logic in the entire frontend is `FlightCalendar.tsx`.
   hourly exposure job and permanently loses events older than ~118k ledgers
   (~7 days); the mirror is the only source for the expired-claim sweeper
   (real unclaimed money). Document a backfill or add a second ingest trigger.
-- [ ] **Adjudication path for flights the pipeline cannot resolve.** No manual
+- [x] **Adjudication path for flights the pipeline cannot resolve.** No manual
   settlement route exists today: `admin/outcomes.ts` is read-only, and
   re-running the fetcher through `admin/jobs.ts` simply re-hits the same guard.
   Needs three pieces:
@@ -783,6 +822,13 @@ logic in the entire frontend is `FlightCalendar.tsx`.
     refund the premium, or void as on-time. "An admin decides" is a mechanism,
     not a policy: it leaves a person guessing with no documented default, and
     today the answer is chosen by a timeout rather than by anyone.
+    **Decided 2026-12-08: void as on-time** (no payout, premium kept), **and
+    outcomes are automatic only — no manual settle action, no appeals.** That
+    closes this item by decision: the first two pieces above will not be
+    built. Written up in `spec/adjudication_policy.md`; disclosed to buyers in
+    the Terms page and the buy guide. The accepted cost is cases like ASA287;
+    the remedy is a better automatic rule (the *uncorroborated outcomes* item
+    under *Off-chain tooling*), not a manual path.
     `sweep_expired`'s "recovered balance for owner-driven manual remediation" is
     the existing precedent to reuse if a premium-refund path is chosen.
 
@@ -866,10 +912,35 @@ logic in the entire frontend is `FlightCalendar.tsx`.
 
 - [ ] **Live soak test passes** (`spec/soak_test_plan.md`): 24–48h, 25–30
   policies, crons settle autonomously, reconciliation report clean.
-- [ ] **Governance automation live-fire gate**: owner `add_admin` executed,
+  *(Status 2026-12-08: harness made runnable and exercised end to end through
+  preflight, actor setup, underwriting, first buys and the negative tests —
+  38/39 checks, the one miss a harness-timing mint shortfall on U1. Run
+  `2026-12-08-17-52` was STOPPED the same day at 3 of 50 buys (its window
+  closes 2026-12-10 17:52 UTC). Settlement, claim, LP collect/withdraw and the
+  reconciliation report have not run yet, so this gate is NOT passed. The run
+  only advances on `npm run e2e:live:check` passes; `GOVERNANCE_DB_URL` in
+  `dapp/.env.e2e_live` is still needed for the report's DB evidence.)*
+- [x] **Governance automation live-fire gate**: owner `add_admin` executed,
   `GOV_DRY_RUN=false`, and at least one real automated pause + revive observed
-  on testnet — the exposure breaker / weather pause / pricing brake have never
-  written to chain.
+  on testnet.
+  *(Passed — ticked 2026-12-08 on the owner's decision, on this evidence from
+  chain history:*
+  - *`add_admin`: `is_admin(GC2QDX…LQ2J)` returns `true` on the governance
+    module.*
+  - *Dry-run off: that key has signed ~21,500 `update_route_terms` calls (the
+    weather surcharge, i.e. the pricing brake), the latest at 18:21 UTC on
+    2026-12-08, 79 s after the weather cron's `20 */2` slot.*
+  - *Weather pause + revive: on 2026-08-09 the key sent 43 `disable_route`
+    calls from 02:20:38 UTC (43 routes linking ORD with BOS and DFW, 5 s apart),
+    then 43 `enable_route` calls for the same 43 routes from 03:40:20 UTC —
+    the weather (`20 */2`) and revive (`40 *`) cron slots. Last disable tx
+    `4933f79c…` (AAL2474 DFW→ORD); first enable tx `2d5318fc…` (same route).*
+  - *Accepted gaps, NOT yet observed: the exposure breaker has never paused a route on
+    chain, and there has been no pause of any kind since 2026-08-09, so none
+    on the code deployed today (`5c2cf24`). The chain cannot distinguish a
+    cron from an `/admin` action signed with the same key; the cron-slot
+    timing is the evidence, and the DB `interventions` rows would confirm
+    it.)*
 - [ ] Docs drift cleanup: `DEPLOYMENT.md` says 8 crons / README says 11 /
   `vercel.json` has 10 — reconcile after the deployment settles; document the
   `.js`-extension requirement for `api/` imports (Vercel ESM, fix `982caba`).

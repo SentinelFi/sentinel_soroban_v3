@@ -64,6 +64,10 @@ The full payoff is transferred to your account. Each policy can be claimed once.
 Claims expire after the claim window (60 days on testnet). Unclaimed payouts after expiry are swept into a recovery balance. Claim promptly.
 :::
 
+:::warning[If the outcome cannot be established]
+Settlement relies on third-party flight data. If that data never shows what happened to your flight (no record, a tracking gap, a cancellation that is not confirmed), the policy is **voided as on-time 14 days after the flight: no payout, and the premium is not returned.** This is the protocol's stated default, not an error state. Outcomes are decided automatically and are final: there is no manual review and no appeal.
+:::
+
 ## Checking your policies
 
 - `get_flights_for_traveler(address)` on the Controller lists your insured flights.

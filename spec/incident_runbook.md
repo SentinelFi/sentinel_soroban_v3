@@ -164,6 +164,13 @@ A leaked oracle key can open sale windows and write flight outcomes.
    is no documented way to correct one afterwards — if you find one, stop and
    escalate rather than unpausing.
 
+## A flight the pipeline cannot resolve
+
+Not an incident by itself. The decided policy is that it **voids as on-time at
+day 14** (no payout, premium kept) and that **nobody writes an outcome by
+hand** — see `adjudication_policy.md`. Leave it. Do not pause the controller to
+hold a void off: the clock keeps running and everything else stops settling.
+
 ## Never evict a flight with a pending outcome
 
 `oracle.evict_missing_flight` → `controller.settle_evicted_flight` exists for

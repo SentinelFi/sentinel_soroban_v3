@@ -95,7 +95,7 @@ export function Privacy() {
 
 export function Terms() {
 	return (
-		<LegalShell title="Terms of Service" updated="July 2026">
+		<LegalShell title="Terms of Service" updated="December 2026">
 			<Section heading="Acceptance">
 				<p>
 					By using this interface you agree to these terms. If you do not agree,
@@ -123,6 +123,11 @@ export function Terms() {
 					<li>
 						Settlement is automated and depends on third-party flight data and
 						on-chain oracles, which may be delayed or wrong.
+					</li>
+					<li>
+						If a flight&rsquo;s outcome cannot be established from that data
+						within 14 days of the flight, the cover settles as on-time: no
+						payout is made and the premium is not returned.
 					</li>
 				</ul>
 			</Section>
