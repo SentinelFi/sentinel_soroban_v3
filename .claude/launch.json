@@ -14,6 +14,12 @@
       "port": 3000
     },
     {
+      "name": "dapp-api-blocked-region",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["run", "dev:api", "--prefix", "dapp", "--", "--country", "IR"],
+      "port": 3000
+    },
+    {
       "name": "landing",
       "runtimeExecutable": "npm",
       "runtimeArgs": ["run", "dev", "--prefix", "landing"],

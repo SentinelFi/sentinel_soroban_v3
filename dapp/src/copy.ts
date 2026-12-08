@@ -166,6 +166,14 @@ const fun = {
 		issuesLink: "GitHub",
 		accept: "GOT IT",
 	},
+	// Shown instead of the storefront where it is not offered. Plain in BOTH
+	// themes, and names no country.
+	region: {
+		eyebrow: "NOTICE",
+		title: "NOT AVAILABLE IN YOUR REGION",
+		body: "This application is not offered in your country or region, so buying cover and underwriting are unavailable here. Nothing you already hold on-chain is affected: your wallet and the contracts remain yours to use directly.",
+		note: "Your location is estimated from your network address by our hosting provider and is not stored. If you are using a VPN or proxy, it may be placing you somewhere you are not.",
+	},
 	seatbelters: {
 		title: "SEATBELTERS",
 		sub: "THOSE WHO KNOW HOW TO PLAY IT SAFE.",
@@ -782,6 +790,14 @@ const serious: Copy = {
 			"This summary is provided for convenience and is not the final legal language. Questions or concerns? Open an issue on",
 		issuesLink: "GitHub",
 		accept: "Got it",
+	},
+	// Shown instead of the storefront where it is not offered. Plain in BOTH
+	// themes, and names no country.
+	region: {
+		eyebrow: "Notice",
+		title: "Not available in your region",
+		body: "This application is not offered in your country or region, so buying cover and underwriting are unavailable here. Nothing you already hold on-chain is affected: your wallet and the contracts remain yours to use directly.",
+		note: "Your location is estimated from your network address by our hosting provider and is not stored. If you are using a VPN or proxy, it may be placing you somewhere you are not.",
 	},
 	seatbelters: {
 		title: "Seatbelters",

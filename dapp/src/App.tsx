@@ -8,6 +8,8 @@ import { ThemeDock } from "./components/ThemeToggle"
 import { ActivityLog } from "./components/ActivityLog"
 import { Tour } from "./components/Tour"
 import { AgreementGate, useAgreementAccepted } from "./components/AgreementGate"
+import { RegionGate } from "./components/RegionGate"
+import { useRegionBlocked } from "./hooks/useRegionBlocked"
 import { AlertsPrompt, EventAlerts } from "./components/EventAlerts"
 import { useTheme } from "./providers/ThemeProvider"
 import { useWallet } from "./hooks/useWallet"
@@ -80,6 +82,7 @@ export default function App() {
 	// The sticky chrome (activity drawer, tour invite) stays hidden until
 	// the agreement notice is accepted — nothing competes with the gate.
 	const agreed = useAgreementAccepted()
+	const regionBlocked = useRegionBlocked()
 	// Keying the routed content by pathname replays a 140ms fade on every
 	// navigation, softening the hard cut between pages.
 	const { pathname } = useLocation()
@@ -244,16 +247,20 @@ export default function App() {
 			<ThemeDock />
 
 			{/* Activity log — collapsible drawer, docks above the MODE dock. */}
-			{agreed && <ActivityLog />}
+			{agreed && !regionBlocked && <ActivityLog />}
 
 			{/* First-visit onboarding — invite card bottom-right, guided tour.
 			    Mounts only after the agreement, so the welcome card makes its
 			    first-visit appearance right after acceptance. */}
-			{agreed && <Tour />}
+			{agreed && !regionBlocked && <Tour />}
 
 			{/* First-visit agreement notice — blocking modal on the board and
 			    vault pages (z-50). */}
-			<AgreementGate />
+			{!regionBlocked && <AgreementGate />}
+
+			{/* Shown instead, where the storefront is not offered — there is
+			    nothing to agree to if the visitor cannot proceed. */}
+			<RegionGate />
 
 			{/* In-app event alerts: null-rendering chain watcher + the
 			    post-first-transaction permission card. */}

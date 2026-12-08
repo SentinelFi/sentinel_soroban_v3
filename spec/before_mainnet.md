@@ -900,6 +900,13 @@ logic in the entire frontend is `FlightCalendar.tsx`.
   a structure that can trip rules depending on wording and jurisdiction. Counsel
   should bless the terms — promotional, revocable, capped, points have no
   value until granted — before the mechanism is built and announced.)
+  *(2026-12-08, the parts that need no counsel: the privacy policy now matches
+  what is processed and no longer says testnet; purchases are refused for
+  visitors located in comprehensively sanctioned places
+  (`api/_lib/geo_rules.ts`, `npm run test:geo`), with a notice in the app; the
+  Disclaimers state the operator's powers instead of claiming autonomy; the
+  landing FAQ no longer says audits are planned. Still open: wallet-address
+  screening, the counsel review itself, and the credits framing.)*
 
 ## Verification gates
 

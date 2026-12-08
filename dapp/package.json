@@ -29,6 +29,7 @@
     "lint": "oxlint",
     "test:config": "tsx tests/config/test_network_config.ts",
     "test:ops": "tsx tests/ops/test_pause_plan.ts",
+    "test:geo": "tsx tests/geo/test_geo.ts",
     "test:e2e": "tsx tests/e2e_mock/test_oracle_e2e.ts",
     "test:e2e:gov": "tsx tests/e2e_mock/test_interventions_e2e.ts",
     "test:e2e:admin": "tsx tests/e2e_mock/test_admin_gov_e2e.ts",

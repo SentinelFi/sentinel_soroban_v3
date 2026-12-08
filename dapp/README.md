@@ -317,6 +317,12 @@ not whitelisted routes).
 - If `CRON_SECRET` is unset, requests carrying the `x-vercel-cron` header are accepted (Vercel sets it on scheduled invocations and strips it from external traffic).
 - Anything else gets `401`.
 
+### Region block
+
+Purchases are refused for visitors the hosting platform places in a blocked location (`api/_lib/geo_rules.ts` holds the list: comprehensively sanctioned countries and regions). `POST /api/sale-auth/request` answers `451` before doing anything else, so no sale window is opened and the contract rejects the buy; `GET /api/geo` returns `{ allowed }` and the app shows a "not available in your region" notice on the board and vault pages instead of the storefront. Location is read from Vercel's `x-vercel-ip-country` / `x-vercel-ip-country-region` headers, used for the one request and never stored. It is IP-based and approximate, and there is no wallet-address screening. A request with no location header (local runs, tests) is allowed.
+
+To see the blocked state locally, start the API with a simulated location: `npm run dev:api -- --country IR` (optionally `--region 43`). Rules and handlers are covered by `npm run test:geo`.
+
 ### Plan caveat
 
 The 5-minute schedules (`settle`, `queue`) and `maxDuration: 300` require **Vercel Pro** — the Hobby plan only allows daily-granularity crons and shorter function durations. On Hobby, keep `vercel.json` crons for `authorize`/`fetcher`/`classify`/`agent`/`ttl` reduced to daily or remove them, and drive the endpoints with an external pinger (GitHub Actions schedule, cron-job.org, UptimeRobot, …) that curls each endpoint with the Bearer `CRON_SECRET` header.

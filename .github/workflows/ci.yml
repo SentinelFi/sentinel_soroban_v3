@@ -144,6 +144,9 @@ jobs:
       - name: Pause-plan rules
         run: npm run test:ops
 
+      - name: Region block rules
+        run: npm run test:geo
+
       - name: Network config — vite refuses an incomplete mainnet build
         run: |
           if PUBLIC_STELLAR_NETWORK=PUBLIC npx vite build > /tmp/mainnet-build.log 2>&1; then

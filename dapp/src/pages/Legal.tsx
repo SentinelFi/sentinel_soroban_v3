@@ -37,42 +37,109 @@ function Section({ heading, children }: { heading: string; children: ReactNode }
 
 export function Privacy() {
 	return (
-		<LegalShell title="Privacy Policy" updated="July 2026">
+		<LegalShell title="Privacy Policy" updated="December 2026">
 			<Section heading="Overview">
 				<p>
-					This is a decentralized parametric flight-delay insurance
-					protocol on the Stellar network. This interface is independent
-					software and is not affiliated with, sponsored, or endorsed by the
-					Stellar Development Foundation. It is early-stage software running on
-					testnet and may contain bugs.
+					This interface gives access to an open-source parametric flight-delay
+					insurance protocol on the Stellar network. It is independent software,
+					not affiliated with, sponsored, or endorsed by the Stellar Development
+					Foundation, and it is early-stage software that may contain bugs.
+				</p>
+				<p className="mt-2">
+					This page describes what the people who operate this interface process
+					when you use the application. The interface is run by the
+					project&rsquo;s contributors; there is no company behind it at this
+					time.
 				</p>
 			</Section>
 			<Section heading="What we collect">
 				<p>
-					We are designed to minimize data collection. We do not collect names,
-					emails, or phone numbers. When you interact with the protocol:
+					We do not use analytics, advertising trackers, or cookies, and we do
+					not ask for your name, email address, or phone number. Using the
+					application does involve the following:
 				</p>
 				<ul className="mt-2 list-disc space-y-1 pl-6">
-					<li>Your Stellar public address is used to build and submit transactions.</li>
-					<li>Policy and vault parameters are recorded on-chain as contract state.</li>
 					<li>
-						A theme preference is stored locally in your browser; nothing is
-						stored on our servers beyond what is public on the ledger.
+						<strong>Network address.</strong>{" "}
+						Our hosting provider receives your IP address with every request, as
+						any website does. We keep a record of it for up to one hour to limit
+						how often one caller can use our servers, and then delete it.
+					</li>
+					<li>
+						<strong>Approximate location.</strong>{" "}
+						Our hosting provider estimates your country and region from your IP
+						address. We use that estimate at the moment of the request to refuse
+						service in places where it is not offered. We do not store it.
+					</li>
+					<li>
+						<strong>Wallet address and activity.</strong>{" "}
+						Your Stellar public address is used to build the transactions you
+						sign. Purchases and settlements are public on the ledger. We also
+						keep a copy of them, including the buyer&rsquo;s address, in our own
+						database, to run the service and to show policies and results. That
+						copy is kept for as long as the service runs.
+					</li>
+					<li>
+						<strong>Public leaderboard.</strong>{" "}
+						Wallet addresses and their results (premiums paid and payouts
+						received) are shown on a public leaderboard in the application. This
+						is the same information anyone can read from the ledger.
+					</li>
+					<li>
+						<strong>In your browser.</strong>{" "}
+						Display preferences, your acceptance of the first-visit notice, and
+						a record of which alerts you have already seen are stored locally in
+						your browser. They are not sent to us, and clearing the site data in
+						your browser removes them.
 					</li>
 				</ul>
 			</Section>
 			<Section heading="Blockchain data">
 				<p>
-					All Stellar transactions are public and immutable — policy purchases,
+					All Stellar transactions are public and permanent: policy purchases,
 					vault deposits and withdrawals, and settlements. On-chain data cannot
-					be deleted or modified by us.
+					be deleted or changed by us or by anyone else. The copy in our own
+					database is separate from the ledger; to ask about it, use the contact
+					route below.
 				</p>
 			</Section>
-			<Section heading="Third parties">
+			<Section heading="Who else is involved">
+				<ul className="mt-2 list-disc space-y-1 pl-6">
+					<li>
+						<strong>Hosting (Vercel).</strong>{" "}
+						Serves this interface and runs our server code. It receives your IP
+						address and provides the location estimate described above.
+					</li>
+					<li>
+						<strong>Database (Supabase).</strong>{" "}
+						Stores the records described above.
+					</li>
+					<li>
+						<strong>Stellar network access.</strong>{" "}
+						Your browser talks directly to public Stellar RPC and Horizon
+						endpoints to read the ledger and submit transactions. Their
+						operators see your IP address and the addresses you look up.
+					</li>
+					<li>
+						<strong>Your wallet.</strong>{" "}
+						Wallet connections and signing are handled by your wallet provider,
+						under its own terms.
+					</li>
+					<li>
+						<strong>Flight and weather data (FlightAware, Open-Meteo).</strong>{" "}
+						Our servers send these providers flight numbers, dates, and airport
+						locations. They receive nothing about you.
+					</li>
+				</ul>
+				<p className="mt-2">
+					We do not sell personal data or share it for advertising. We do not
+					control the third parties above; their own policies apply to what they
+					receive.
+				</p>
+			</Section>
+			<Section heading="Changes">
 				<p>
-					Wallet connections are handled by your wallet provider. Flight status
-					is sourced from a third-party aviation data provider and written
-					on-chain by an oracle. We do not control those services.
+					We will update this page when what we process changes.
 				</p>
 			</Section>
 			<Section heading="Contact">
@@ -151,7 +218,7 @@ export function Terms() {
 
 export function Disclaimers() {
 	return (
-		<LegalShell title="Disclaimers" updated="August 2026">
+		<LegalShell title="Disclaimers" updated="December 2026">
 			<Section heading="Scope">
 				<p>
 					These disclaimers cover this website, the documentation, and any
@@ -170,15 +237,51 @@ export function Disclaimers() {
 					personal situation.
 				</p>
 			</Section>
-			<Section heading="An autonomous protocol, not a company">
+			<Section heading="Open-source contracts, run by operators">
 				<p>
 					This protocol is a set of open-source smart contracts deployed on the
-					Stellar network. Once deployed, the contracts execute exactly as
-					written, without anyone standing in the middle: the contributors do
-					not hold your funds, do not act as your counterparty, broker, agent,
-					or insurer of record, and cannot reverse, block, or prioritize
-					transactions. This website is only one independent way of reaching
-					those contracts — the protocol exists and operates without it.
+					Stellar network. Your funds are held by those contracts, not by any
+					person, and you sign every transaction yourself. The contributors are
+					not your broker, agent, or insurer of record. Payouts are funded by
+					the underwriting vault, not by the contributors.
+				</p>
+				<p className="mt-2">
+					The protocol is not autonomous, and you should know what its operators
+					can do:
+				</p>
+				<ul className="mt-2 list-disc space-y-1 pl-6">
+					<li>
+						A single owner key can pause any of the contracts and can upgrade
+						their code. A pause stops purchases, settlement, deposits, and
+						withdrawals until it is lifted; payouts that have already been
+						settled stay claimable. An upgrade can change any of the
+						contracts&rsquo; rules, including the ones described on this site.
+					</li>
+					<li>
+						The operators run the only oracle. The same party that sets the
+						price of cover also reports the flight outcomes that decide payouts.
+					</li>
+					<li>
+						The operators run the automated jobs that settle flights and process
+						underwriting deposits and withdrawals, and can pause or reprice
+						individual routes. If those jobs stop, settlement and withdrawals
+						wait until they resume.
+					</li>
+					<li>
+						This website is one way of reaching the contracts and can refuse
+						service. The contracts can also be called directly.
+					</li>
+				</ul>
+				<p className="mt-2">
+					Under the code as deployed, nobody can move funds out of your wallet,
+					and a confirmed transaction or a settled outcome cannot be reversed.
+				</p>
+			</Section>
+			<Section heading="No guarantee fund or backstop">
+				<p>
+					Payouts are funded only
+					by capital locked in the underwriting vault and depend on the oracle
+					reporting the outcome. Nobody else stands behind them.
 				</p>
 			</Section>
 			<Section heading="No affiliation">

@@ -27,6 +27,15 @@ loadDotEnv(); // dapp/.env; real env vars always win
 const API_DIR = resolve(dirname(fileURLToPath(import.meta.url)), "../api");
 const PORT = Number(process.env.PORT) || 3000;
 
+// `--country IR` / `--region 43`: attach the location headers the hosting
+// platform sets in production, so the region block can be seen locally.
+function arg(name: string): string | undefined {
+  const i = process.argv.indexOf(`--${name}`);
+  return i >= 0 ? process.argv[i + 1] : undefined;
+}
+const SIM_COUNTRY = arg("country");
+const SIM_REGION = arg("region");
+
 type Handler = (req: VercelRequest, res: VercelResponse) => unknown;
 
 function collectRoutes(dir: string, base = ""): Map<string, string> {
@@ -113,6 +122,8 @@ const server = createServer((req, res) => {
       const mod: { default: Handler } = await import(
         `${pathToFileURL(file).href}?t=${statSync(file).mtimeMs}`
       );
+      if (SIM_COUNTRY) req.headers["x-vercel-ip-country"] ??= SIM_COUNTRY;
+      if (SIM_REGION) req.headers["x-vercel-ip-country-region"] ??= SIM_REGION;
       const vreq = await toVercelRequest(req);
       const vres = toVercelResponse(res);
       await mod.default(vreq, vres);
@@ -129,4 +140,5 @@ const server = createServer((req, res) => {
 
 server.listen(PORT, () => {
   console.log(`[dev:api] listening on http://localhost:${PORT}`);
+  if (SIM_COUNTRY) console.log(`[dev:api] simulating visitor location ${SIM_COUNTRY}${SIM_REGION ? `-${SIM_REGION}` : ""}`);
 });

@@ -21,7 +21,7 @@ export const FAQS = [
   },
   {
     q: "Is this secure?",
-    a: "Security is a core focus: the smart contracts are open source, developed with extensive testing, and formal audits are planned. That said, no protocol can guarantee absolute safety → smart-contract vulnerabilities, oracle failures, and other unexpected events can and do happen in DeFi. Never commit more than you can afford to lose. By using the protocol you agree to our Terms and Disclaimers.",
+    a: "Security is a core focus: the smart contracts are open source, developed with extensive testing, and have been through multiple internal, AI-assisted review rounds whose reports are public in the repository. They have not had an independent third-party audit. Beyond that, no protocol can guarantee absolute safety → smart-contract vulnerabilities, oracle failures, and other unexpected events can and do happen in DeFi. Never commit more than you can afford to lose. By using the protocol you agree to our Terms and Disclaimers.",
   },
   {
     q: "Where can I learn more?",

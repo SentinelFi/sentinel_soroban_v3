@@ -1,5 +1,6 @@
 import type { VercelRequest, VercelResponse } from "@vercel/node";
 import { loadConfig } from "../_lib/config.js";
+import { REGION_BLOCKED_MESSAGE, isBlockedRequest } from "../_lib/geo.js";
 import { publicError } from "../_lib/public_error.js";
 import { allowRequest, clientIp } from "../_lib/rate_limit.js";
 import { authorizeSale } from "../_lib/sale_auth.js";
@@ -30,6 +31,13 @@ export const config = { maxDuration: 60 };
 export default async function handler(req: VercelRequest, res: VercelResponse): Promise<void> {
   if (req.method !== "POST") {
     res.status(405).json({ error: "Method not allowed" });
+    return;
+  }
+  // Refused before anything else runs: no rate-limit row, no flight lookup,
+  // no sale window. Without a window the contract rejects the purchase, so
+  // this holds even for a caller that skips the frontend's notice.
+  if (isBlockedRequest(req)) {
+    res.status(451).json({ error: REGION_BLOCKED_MESSAGE });
     return;
   }
   // OCA-M02: each novel (flight, date) can cost a billed AeroAPI call and
