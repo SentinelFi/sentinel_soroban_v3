@@ -226,7 +226,7 @@ tsconfig.api.json     type-checks api/ with node types (wired into tsc -b)
 | `/api/cron/gov-exposure` | `7 * * * *` | Exposure brake — reads on-chain liability (payoff × buyers per active flight vs vault capacity, no AeroAPI); a route/airport at ≥50% opens an `exposure` intervention (pause, per-run cap), ≥25% is advisory (env-tunable). Also ingests the policies event mirror |
 | `/api/cron/gov-onboard` | `15 */6 * * *` | Fleet status sync — file/on-chain routes → DB so the reconciler manages every real route. Route INTAKE is deliberately NOT here: whitelisting is the manual admin pipeline in `scripts/` (discover → price → review → seed) |
 
-`/api/cron/health` is an unauthenticated GET that returns the network, contract IDs, and `hasKeys` booleans (secrets are never echoed).
+`/api/cron/health` is an unauthenticated GET that returns the declared network, the passphrase the crons sign with, the network the RPC endpoint itself reports, the contract IDs, and `hasKeys` booleans (secrets are never echoed). It reports what is configured, never a default; anything missing or inconsistent is listed in `configProblems` and turns `ok` false — and `/api/status/alert` to 503.
 
 **Not a cron:** `POST /api/sale-auth/request { flight_id, date }` — the JIT
 sale authorization the frontend calls on every buy click. It verifies the
@@ -243,8 +243,11 @@ AeroAPI calls.
 
 Server-side (no `PUBLIC_` prefix — set in Vercel project settings, never bundled into the browser; see `.env.example`):
 
-- `STELLAR_RPC_URL`, `STELLAR_NETWORK_PASSPHRASE` — default to testnet
-- `ORACLE_AGGREGATOR_ID`, `CONTROLLER_ID`, `RISK_VAULT_ID`, `GOVERNANCE_ID`, `FLIGHT_POOL_MANAGER_ID` — default to `deployments/testnet.json`
+- `STELLAR_RPC_URL`, `STELLAR_NETWORK_PASSPHRASE` — **required**, no defaults
+- `ORACLE_AGGREGATOR_ID`, `CONTROLLER_ID`, `RISK_VAULT_ID`, `GOVERNANCE_ID`, `FLIGHT_POOL_MANAGER_ID` — **required**, no defaults
+- `PUBLIC_STELLAR_NETWORK` (`TESTNET` / `PUBLIC`) — **required** server-side as well: it is the deployment's declared network, and everything above must agree with it
+
+The network config fails closed (`api/_lib/network.ts`, rules in `network_rules.ts`): a missing, malformed or inconsistent value makes every cron, admin endpoint and operator script refuse to start, rather than fall back to testnet. `npm run test:config` pins the rules; `vite build` applies the frontend half and refuses an incomplete `PUBLIC` build.
 - `ORACLE_SECRET_KEY`, `KEEPER_SECRET_KEY`, `TTL_EXTENDER_SECRET_KEY` — **required**, no defaults
 - `AEROAPI_BASE_URL` (defaults to the real FlightAware API), `AEROAPI_KEY`
 - `GOVERNANCE_ADMIN_SECRET_KEY` — 4th identity for the governance jobs, the route guard's pause path, + the whitelist script; must be a `GovernanceModule` admin (owner runs `add_admin` once), never the owner key

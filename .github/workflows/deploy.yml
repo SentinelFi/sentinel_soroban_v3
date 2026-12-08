@@ -82,3 +82,13 @@ jobs:
           done
           echo "::error::production alias did not converge on ${{ github.sha }}"
           exit 1
+
+      # The right commit on the wrong network is still a bad deploy. The
+      # health probe reports ok:false with a problem list when any network
+      # setting is missing, inconsistent with the declared network, or the
+      # RPC serves a different network than configured — fail the run on it
+      # rather than leave it for someone to notice.
+      - name: Verify the deployment's network config
+        run: |
+          curl -fsS --max-time 30 https://sentinel-dapp.vercel.app/api/cron/health \
+            | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const h=JSON.parse(s);if(h.ok!==true){console.error("::error::network config: "+((h.configProblems||[]).join("; ")||"health did not report ok"));process.exit(1)}console.log("network "+h.declaredNetwork+" · rpc "+h.rpcHost+" (serves: "+h.rpcNetwork+")")})'

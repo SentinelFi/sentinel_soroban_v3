@@ -1,6 +1,7 @@
 import type { VercelRequest, VercelResponse } from "@vercel/node";
 import { Keypair } from "@stellar/stellar-sdk";
 import { verifyAdmin } from "../_lib/governance/admin_auth.js";
+import { horizonUrl } from "../_lib/network.js";
 
 /**
  * Admin API — the OPERATIONAL WALLET board.
@@ -49,11 +50,6 @@ export const config = { maxDuration: 30 };
  */
 const LOW_BALANCE_XLM = 10;
 
-const HORIZON_URL = (
-  process.env.STELLAR_HORIZON_URL ??
-  process.env.PUBLIC_STELLAR_HORIZON_URL ??
-  "https://horizon-testnet.stellar.org"
-).replace(/\/+$/, "");
 
 /** Signing identities, in the order an operator reads them. */
 const SIGNERS: Array<{ role: string; env: string }> = [
@@ -86,7 +82,7 @@ async function fetchBalance(
 ): Promise<AccountBalance> {
   const base = { role, address, source, configured: true };
   try {
-    const resp = await fetch(`${HORIZON_URL}/accounts/${address}`, {
+    const resp = await fetch(`${horizonUrl()}/accounts/${address}`, {
       signal: AbortSignal.timeout(10_000),
     });
     if (resp.status === 404) {
@@ -183,7 +179,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
 
     res.status(200).json({
       as_of: new Date().toISOString(),
-      horizon_url: HORIZON_URL,
+      horizon_url: horizonUrl(),
       low_balance_threshold_xlm: LOW_BALANCE_XLM,
       low_count: accounts.filter((a) => a.low).length,
       accounts,

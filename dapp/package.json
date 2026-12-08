@@ -27,6 +27,7 @@
     "preview": "vite preview",
     "typecheck": "tsc -b --noEmit",
     "lint": "oxlint",
+    "test:config": "tsx tests/config/test_network_config.ts",
     "test:e2e": "tsx tests/e2e_mock/test_oracle_e2e.ts",
     "test:e2e:gov": "tsx tests/e2e_mock/test_interventions_e2e.ts",
     "test:e2e:admin": "tsx tests/e2e_mock/test_admin_gov_e2e.ts",

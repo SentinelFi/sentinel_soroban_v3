@@ -21,6 +21,39 @@ const MOCK_DIR = join(REPO_ROOT, "tools", "mock-aeroapi");
 // Check/report plumbing
 // ---------------------------------------------------------------------------
 
+/**
+ * A complete, self-consistent network env for the hermetic suites.
+ *
+ * The server config has no defaults (api/_lib/network.ts): code that reads
+ * contract IDs from it needs every network variable present and valid, and
+ * CI has no dapp/.env to supply them. These are the testnet deployment's
+ * addresses used purely as well-formed fixtures — the suites run against
+ * an in-memory chain and an RPC host that does not resolve, so nothing
+ * here is ever contacted.
+ *
+ * Overwrites rather than fills in, so a suite behaves the same with or
+ * without a local dapp/.env.
+ */
+export const TEST_NETWORK_ENV: Record<string, string> = {
+  PUBLIC_STELLAR_NETWORK: "TESTNET",
+  STELLAR_NETWORK_PASSPHRASE: "Test SDF Network ; September 2015",
+  STELLAR_RPC_URL: "https://fake-rpc.invalid",
+  ORACLE_AGGREGATOR_ID: "CDMKBMNJ2YZTARAM4ZUU7HZJZA7UUYJU76ZOAN2SCR3WJYZSSHXV7ESW",
+  CONTROLLER_ID: "CBDJIPZOC7KH3ICK57MAUZMUXBQ5XF56WJLRP2OY6FF5V2HOFDOFXVY3",
+  RISK_VAULT_ID: "CCJLBWEOPNUHIUNOGZMUDQ6EGO563SA3WSEX2NENEDCTJDZOKN3LLDKF",
+  GOVERNANCE_ID: "CATUCJILWACDDEAIFXRL6HXSYDZ7TLOXHMUBKBG4URDOUJHEO7QAJ6NE",
+  FLIGHT_POOL_MANAGER_ID: "CAA7DVZKQEA7JENAMI7DEKPGAWJQMPY6MKDED2DG2ZCK2G535X5V2PI7",
+};
+
+export function setTestNetworkEnv(): void {
+  Object.assign(process.env, TEST_NETWORK_ENV);
+  // The frontend twins are cross-checked against the server's when present;
+  // a developer's local .env must not turn that into a spurious mismatch.
+  for (const name of Object.keys(process.env)) {
+    if (/^PUBLIC_(STELLAR_NETWORK_PASSPHRASE|[A-Z_]+_ID)$/.test(name)) delete process.env[name];
+  }
+}
+
 export interface CheckResult {
   name: string;
   ok: boolean;

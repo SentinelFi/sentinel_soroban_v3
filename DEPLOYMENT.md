@@ -42,7 +42,12 @@ PUBLIC_SUPABASE_ANON_KEY=sb_publishable_...        # anon key (RLS deny-all; rea
 **Server-side (never shipped to the browser):**
 
 ```
-# Contract IDs default to deployments/testnet.json if omitted, but set them explicitly.
+# Network — REQUIRED, no defaults. Must agree with PUBLIC_STELLAR_NETWORK above;
+# the crons refuse to start otherwise (see "Network config fails closed" below).
+STELLAR_RPC_URL=https://soroban-testnet.stellar.org
+STELLAR_NETWORK_PASSPHRASE=Test SDF Network ; September 2015
+
+# Contract IDs — REQUIRED, no defaults (these are the deployments/testnet.json addresses).
 ORACLE_AGGREGATOR_ID=CDMKBMNJ2YZTARAM4ZUU7HZJZA7UUYJU76ZOAN2SCR3WJYZSSHXV7ESW
 CONTROLLER_ID=CBDJIPZOC7KH3ICK57MAUZMUXBQ5XF56WJLRP2OY6FF5V2HOFDOFXVY3
 RISK_VAULT_ID=CCJLBWEOPNUHIUNOGZMUDQ6EGO563SA3WSEX2NENEDCTJDZOKN3LLDKF
@@ -78,6 +83,8 @@ ADMIN_EMAILS=you@example.com,ops@example.com
 GOV_DRY_RUN=true
 ```
 
+**Network config fails closed.** Nothing network-related has a default: `PUBLIC_STELLAR_NETWORK`, `STELLAR_RPC_URL`, `STELLAR_NETWORK_PASSPHRASE` and the five contract IDs must all be set, and must agree with each other (the passphrase has to be the declared network's; the RPC endpoint is asked which network it serves; each contract ID has to exist there). If anything is off, every cron and admin endpoint returns a config error instead of running, `/api/cron/health` reports `ok: false` with the list in `configProblems`, `/api/status/alert` answers 503, and the deploy workflow fails. Set the variables **before** deploying a build that includes this check — Vercel applies env changes only to new deployments.
+
 Notes:
 - `AGENT_BASE_URL` is the bare Render origin; the cron appends `/price`. Leave it unset to price routes from the routes file only.
 - `AGENT_TOKEN` is only needed if the Render service enforces one; it must match on both sides.
@@ -88,7 +95,7 @@ Notes:
 Click **Deploy**. Vercel builds the Vite frontend and registers the functions in `dapp/api/`; the crons in [`dapp/vercel.json`](dapp/vercel.json) start on their schedules automatically. Confirm the deploy is healthy:
 
 ```sh
-curl https://<your-app>.vercel.app/api/cron/health      # network, contract IDs, hasKeys booleans
+curl https://<your-app>.vercel.app/api/cron/health      # ok, declaredNetwork, contract IDs, hasKeys, configProblems
 curl -i https://<your-app>.vercel.app/api/status/alert  # 200 healthy / 503 + problem list
 ```
 

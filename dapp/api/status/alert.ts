@@ -2,6 +2,7 @@ import type { VercelRequest, VercelResponse } from "@vercel/node";
 import { getDb, withDbTimeout } from "../_lib/governance/db.js";
 import { allowRequest, clientIp } from "../_lib/rate_limit.js";
 import { JOB_REGISTRY, latestRuns } from "../_lib/governance/runs.js";
+import { liveNetworkProblems } from "../_lib/network.js";
 import { publicError } from "../_lib/public_error.js";
 
 /**
@@ -12,6 +13,11 @@ import { publicError } from "../_lib/public_error.js";
  * that let four import-crashed crons run dark for 2h on 2026-08-04.
  *
  * Alert conditions:
+ *  - the network config is missing, malformed, inconsistent, or the RPC
+ *    endpoint serves a different network than the one configured. Checked
+ *    first and independently of the DB: a wrong-network deployment keeps
+ *    recording "successful" runs of jobs that find nothing to do, so the
+ *    run feed alone would call it healthy;
  *  - last recorded run of any job FAILED;
  *  - job stale: no run within 2× its cadence (JOB_REGISTRY rule, same
  *    as the admin board's gold lamp);
@@ -43,6 +49,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
   res.setHeader("Cache-Control", "no-store");
 
   const problems: string[] = [];
+  // Variable and network names only — never values (see network_rules.ts).
+  for (const p of (await liveNetworkProblems()).problems) problems.push(`network config: ${p}`);
+
   try {
     const latest = await withDbTimeout(() => latestRuns(), { label: "status-alert" });
     const byJob = new Map(latest.map((r) => [r.job, r]));

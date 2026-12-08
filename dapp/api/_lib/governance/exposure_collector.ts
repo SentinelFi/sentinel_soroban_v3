@@ -1,3 +1,4 @@
+import { loadNetworkConfig } from "../network.js";
 import { SorobanClient } from "../soroban_client.js";
 import { ingestChainEvents } from "./event_ingest.js";
 import { recordExposureHistory } from "./exposure_history.js";
@@ -249,12 +250,18 @@ export async function readExposure(
   return { flights, totalManaged, unknownLiabilityUnits, unknownFlights, openPolicies };
 }
 
-/** Shared env-defaulted contract ids (GovConfig carries only governance). */
+/**
+ * The contract ids the exposure reads need (GovConfig carries only
+ * governance). From the validated network config — required, never
+ * defaulted: exposure read off the wrong contract set is a breaker that
+ * watches someone else's vault.
+ */
 export function exposureContractIds(): { poolId: string; vaultId: string; controllerId: string } {
+  const { contractIds } = loadNetworkConfig();
   return {
-    poolId: process.env.FLIGHT_POOL_MANAGER_ID ?? "CAA7DVZKQEA7JENAMI7DEKPGAWJQMPY6MKDED2DG2ZCK2G535X5V2PI7",
-    vaultId: process.env.RISK_VAULT_ID ?? "CCJLBWEOPNUHIUNOGZMUDQ6EGO563SA3WSEX2NENEDCTJDZOKN3LLDKF",
-    controllerId: process.env.CONTROLLER_ID ?? "CBDJIPZOC7KH3ICK57MAUZMUXBQ5XF56WJLRP2OY6FF5V2HOFDOFXVY3",
+    poolId: contractIds.flightPoolManager,
+    vaultId: contractIds.riskVault,
+    controllerId: contractIds.controller,
   };
 }
 

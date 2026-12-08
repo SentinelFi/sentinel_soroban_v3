@@ -48,6 +48,7 @@ import {
 import { loadDotEnv } from "../dapp/scripts/env";
 loadDotEnv();
 import { getDb } from "../dapp/api/_lib/governance/db";
+import { loadNetworkConfig } from "../dapp/api/_lib/network";
 
 /**
  * Deliberately NOT SorobanClient/loadConfig: those derive a simulation
@@ -57,14 +58,18 @@ import { getDb } from "../dapp/api/_lib/governance/db";
  * ACCOUNT, not a signer — any funded public address works, and nothing here
  * is ever signed or submitted.
  */
-const RPC_URL = process.env.STELLAR_RPC_URL ?? "https://soroban-testnet.stellar.org";
-const PASSPHRASE =
-  process.env.STELLAR_NETWORK_PASSPHRASE ?? "Test SDF Network ; September 2015";
-const RISK_VAULT_ID =
-  process.env.RISK_VAULT_ID ?? "CCJLBWEOPNUHIUNOGZMUDQ6EGO563SA3WSEX2NENEDCTJDZOKN3LLDKF";
-/** Owner's PUBLIC address — a funded account to simulate against. */
-const SIM_SOURCE =
-  process.env.SIM_SOURCE ?? "GCEODBNVUGJVYQKWY7NMU4U3EIYQOXA7LADMQOPNB5PBBKMYCQJ7E6KD";
+// The network settings have no defaults (see api/_lib/network.ts): this
+// writes a price history into the DB, and one read off the wrong network's
+// vault would be recorded as this deployment's.
+const NET = loadNetworkConfig();
+const RPC_URL = NET.stellarRpcUrl;
+const PASSPHRASE = NET.networkPassphrase;
+const RISK_VAULT_ID = NET.contractIds.riskVault;
+/**
+ * A funded PUBLIC address to simulate against — the owner's by default.
+ * Required rather than hardcoded: an account is funded on one network only.
+ */
+const SIM_SOURCE = process.env.SIM_SOURCE || process.env.CONTRACT_OWNER_ADDRESS || "";
 
 /** 1.0 share, in the snapshot's fixed-point scale (USDC 7-dp). */
 const SCALE = 10_000_000;
@@ -140,6 +145,10 @@ async function main(): Promise<number> {
     return 1;
   }
 
+  if (!SIM_SOURCE) {
+    console.error("Set SIM_SOURCE (or CONTRACT_OWNER_ADDRESS) to a funded public address on this network.");
+    return 1;
+  }
   const server = new rpc.Server(RPC_URL);
   const source = await server.getAccount(SIM_SOURCE);
   const today = Math.floor(Date.now() / 86_400_000);

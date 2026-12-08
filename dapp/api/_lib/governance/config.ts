@@ -1,5 +1,6 @@
 import type { VercelRequest, VercelResponse } from "@vercel/node";
 import { isAuthorized } from "../handler.js";
+import { loadNetworkConfig } from "../network.js";
 import type { RunLogEntry } from "../types.js";
 import { cronTrigger, recordRun } from "./runs.js";
 
@@ -9,22 +10,16 @@ import { cronTrigger, recordRun } from "./runs.js";
  * require oracle/keeper/ttl secrets that the governance crons never
  * touch — a gov cron must not 500 because an unrelated key is unset.
  *
- * Env (same testnet defaults as ../config.ts):
- * - GOVERNANCE_ID, STELLAR_RPC_URL, STELLAR_NETWORK_PASSPHRASE
+ * Env:
+ * - the network settings (RPC URL, passphrase, contract IDs) — required
+ *   and validated by ../network.ts, exactly as for ../config.ts. No
+ *   defaults: a gov cron signs with the governance-admin key, and must
+ *   refuse to start rather than guess which network that is.
  * - GOVERNANCE_ADMIN_SECRET_KEY — the gov-admin key (sentinel-governor)
  * - GOVERNANCE_DB_URL — checked by db.ts at first query
  * - GOV_DRY_RUN=true — compute and log decisions, submit nothing and
  *   write no DB state; for pre-add_admin testing and safe rollouts.
  */
-
-const TESTNET_DEFAULTS = {
-  STELLAR_RPC_URL: "https://soroban-testnet.stellar.org",
-  STELLAR_NETWORK_PASSPHRASE: "Test SDF Network ; September 2015",
-  // 2026-07-18 testnet deployment (matches _lib/config.ts + the frontend).
-  // NOTE: the gov-admin add_admin on this module is still pending the owner
-  // key — keep GOV_DRY_RUN=true until it lands.
-  GOVERNANCE_ID: "CATUCJILWACDDEAIFXRL6HXSYDZ7TLOXHMUBKBG4URDOUJHEO7QAJ6NE",
-};
 
 export interface GovConfig {
   stellarRpcUrl: string;
@@ -35,15 +30,16 @@ export interface GovConfig {
 }
 
 export function loadGovConfig(): GovConfig {
+  // Network first — see loadConfig: the network problem outranks a missing key.
+  const net = loadNetworkConfig();
   const secret = process.env.GOVERNANCE_ADMIN_SECRET_KEY;
   if (!secret) {
     throw new Error("Missing required env var: GOVERNANCE_ADMIN_SECRET_KEY");
   }
   return {
-    stellarRpcUrl: process.env.STELLAR_RPC_URL ?? TESTNET_DEFAULTS.STELLAR_RPC_URL,
-    networkPassphrase:
-      process.env.STELLAR_NETWORK_PASSPHRASE ?? TESTNET_DEFAULTS.STELLAR_NETWORK_PASSPHRASE,
-    governanceId: process.env.GOVERNANCE_ID ?? TESTNET_DEFAULTS.GOVERNANCE_ID,
+    stellarRpcUrl: net.stellarRpcUrl,
+    networkPassphrase: net.networkPassphrase,
+    governanceId: net.contractIds.governance,
     govAdminSecretKey: secret,
     dryRun: process.env.GOV_DRY_RUN === "true",
   };

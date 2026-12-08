@@ -19,6 +19,7 @@ import { existsSync, readFileSync, unlinkSync, writeFileSync } from "fs";
 import { loadDotEnv } from "../dapp/scripts/env";
 loadDotEnv();
 import { GovSubmitter } from "../dapp/api/_lib/governance/submitter";
+import { loadNetworkConfig } from "../dapp/api/_lib/network";
 import type { RouteEntry } from "../dapp/api/_lib/routes_config";
 
 const FLEET_FILE = "config/routes.testnet.json";
@@ -38,10 +39,14 @@ async function main(): Promise<void> {
 
   // ── 1. On-chain removals (enumerate from the fleet file FIRST) ─────────
   const fleet = JSON.parse(readFileSync(FLEET_FILE, "utf8")) as { routes: RouteEntry[] };
+  // No defaults: a destructive run with an incomplete env stops here rather
+  // than wiping whichever network a fallback happened to name.
+  const net = loadNetworkConfig();
+  console.log(`[wipe] network: ${net.network} · governance ${net.contractIds.governance}`);
   const submitter = new GovSubmitter({
-    rpcUrl: process.env.STELLAR_RPC_URL ?? "https://soroban-testnet.stellar.org",
-    networkPassphrase: process.env.STELLAR_NETWORK_PASSPHRASE ?? "Test SDF Network ; September 2015",
-    governanceId: process.env.GOVERNANCE_ID ?? "CATUCJILWACDDEAIFXRL6HXSYDZ7TLOXHMUBKBG4URDOUJHEO7QAJ6NE",
+    rpcUrl: net.stellarRpcUrl,
+    networkPassphrase: net.networkPassphrase,
+    governanceId: net.contractIds.governance,
     adminSecretKey: adminSecret(),
     actor: "script:wipe_routes",
   });

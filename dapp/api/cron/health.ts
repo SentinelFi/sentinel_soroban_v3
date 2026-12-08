@@ -1,5 +1,6 @@
 import type { VercelRequest, VercelResponse } from "@vercel/node";
-import { loadPublicConfig } from "../_lib/config.js";
+import { signingKeysPresent } from "../_lib/config.js";
+import { describeNetworkConfig, liveNetworkProblems } from "../_lib/network.js";
 import { SorobanClient } from "../_lib/soroban_client.js";
 import type { Config } from "../_lib/types.js";
 
@@ -9,6 +10,15 @@ import type { Config } from "../_lib/types.js";
  * Reports which network + contract set the crons are wired to and whether
  * the three signing keys are configured — booleans only, secrets are
  * NEVER echoed.
+ *
+ * It reports what is CONFIGURED, never a default: an unset value is null.
+ * `declaredNetwork` is the network this deployment says it is for,
+ * `network` the passphrase the crons sign with, `rpcNetwork` the passphrase
+ * the RPC endpoint itself answers with — all three must name one network.
+ * Anything missing, malformed or inconsistent is listed in `configProblems`
+ * and turns `ok` false (and `/api/status/alert` to 503), so a deployment
+ * wired to the wrong network cannot look healthy. The probe still answers
+ * 200: it is the thing you read to find out what is wrong.
  *
  * Also surfaces the protocol's single most important operational metric:
  * `pendingOutcomes` (oracle.get_pending_outcomes). Nonzero means the
@@ -24,17 +34,21 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
     return;
   }
 
-  const pub = loadPublicConfig();
+  const net = describeNetworkConfig();
+  const { problems: configProblems, rpcPassphrase } = await liveNetworkProblems();
 
   let pendingOutcomes: number | null = null;
-  if (process.env.ORACLE_SECRET_KEY) {
+  // Chain reads only against a config that passed: reading the barrier off
+  // a half-configured or wrong-network endpoint would report a number that
+  // means nothing.
+  if (configProblems.length === 0 && process.env.ORACLE_SECRET_KEY) {
     try {
       // Minimal config — readContract only needs RPC + passphrase + the
       // oracle id/key; loadConfig() would demand all three keeper secrets.
       const cfg = {
-        stellarRpcUrl: pub.rpcUrl,
-        networkPassphrase: pub.network,
-        oracleAggregatorId: pub.contractIds.oracleAggregator,
+        stellarRpcUrl: process.env.STELLAR_RPC_URL,
+        networkPassphrase: net.passphrase,
+        oracleAggregatorId: net.contractIds.oracleAggregator,
         oracleSecretKey: process.env.ORACLE_SECRET_KEY,
       } as Config;
       const client = new SorobanClient(cfg);
@@ -48,11 +62,16 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
   }
 
   res.status(200).json({
-    ok: true,
-    network: pub.network,
-    rpcUrl: pub.rpcUrl,
-    contractIds: pub.contractIds,
-    hasKeys: pub.hasKeys,
+    ok: configProblems.length === 0,
+    declaredNetwork: net.declaredNetwork,
+    network: net.passphrase,
+    // What the RPC endpoint reports; null = unreachable or not asked.
+    rpcNetwork: rpcPassphrase,
+    // Host only — a provider URL can carry an API key in its path/query.
+    rpcHost: net.rpcHost,
+    contractIds: net.contractIds,
+    hasKeys: signingKeysPresent(),
+    configProblems,
     // Settlement-barrier gauge: 0 = LP queues flowing; >0 = frozen until
     // settled; null = unreadable (no oracle key / RPC failure).
     pendingOutcomes,

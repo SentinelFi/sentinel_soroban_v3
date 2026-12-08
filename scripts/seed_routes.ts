@@ -35,6 +35,7 @@ import { readFileSync, writeFileSync } from "fs";
 import { loadDotEnv } from "../dapp/scripts/env";
 loadDotEnv();
 import { GovSubmitter } from "../dapp/api/_lib/governance/submitter";
+import { loadNetworkConfig } from "../dapp/api/_lib/network";
 import { usdcToBaseUnits, type RouteEntry } from "../dapp/api/_lib/routes_config";
 
 const WHITELIST_FILE = "config/route_whitelist.json";
@@ -78,6 +79,13 @@ async function main(): Promise<void> {
   const applyTerms = process.argv.includes("--apply-terms");
   const staged = JSON.parse(readFileSync(WHITELIST_FILE, "utf8")) as StagedWhitelist;
 
+  // Resolved before anything else, dry run included: no defaults, so a run
+  // with an incomplete env stops here instead of seeding whichever network
+  // a fallback happened to name. The banner is the operator's last look at
+  // WHERE this is about to write.
+  const net = loadNetworkConfig();
+  console.log(`Network: ${net.network} · governance ${net.contractIds.governance}`);
+
   console.log(
     `Staged whitelist: ${staged.routes.length} route(s), generated ${staged.generated_at} ` +
       `(model ${staged.model_version})`
@@ -103,9 +111,9 @@ async function main(): Promise<void> {
   }
 
   const submitter = new GovSubmitter({
-    rpcUrl: process.env.STELLAR_RPC_URL ?? "https://soroban-testnet.stellar.org",
-    networkPassphrase: process.env.STELLAR_NETWORK_PASSPHRASE ?? "Test SDF Network ; September 2015",
-    governanceId: process.env.GOVERNANCE_ID ?? "CATUCJILWACDDEAIFXRL6HXSYDZ7TLOXHMUBKBG4URDOUJHEO7QAJ6NE",
+    rpcUrl: net.stellarRpcUrl,
+    networkPassphrase: net.networkPassphrase,
+    governanceId: net.contractIds.governance,
     adminSecretKey: adminSecret(),
     actor: "script:seed_routes",
   });

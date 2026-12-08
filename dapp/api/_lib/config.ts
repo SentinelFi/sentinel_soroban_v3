@@ -1,38 +1,26 @@
+import { loadNetworkConfig } from "./network.js";
 import type { Config } from "./types.js";
 
 /**
  * Env-driven config for the serverless cron functions.
  *
  * Env var names inherited from the legacy centralized_cron executor, so
- * an old .env still works without renaming. Non-secret values default
- * to the Phase 3 testnet deployment (deployments/testnet.json);
- * secrets are always required and never defaulted.
+ * an old .env still works without renaming.
+ *
+ * NOTHING network-related is defaulted. The RPC URL, the passphrase and
+ * all five contract IDs come from `loadNetworkConfig()`, which requires
+ * every one of them and checks them against the declared network — a
+ * missing or wrong value throws here, before a job reads or signs
+ * anything. Secrets are likewise required and never defaulted.
  *
  * These are SERVER-SIDE vars (Vercel project env) — no PUBLIC_ prefix,
  * never bundled into the browser build.
  */
 
-// Defaults mirror the 2026-07-29 testnet deployment — the same IDs the
-// frontend hardcodes in dapp/src/contracts/*.ts and the canonical record
-// in deployments/testnet.json. The earlier 07-11 and 07-18 deployments are
-// abandoned; 07-11's oracle predates open_sale/close_sale entirely, so
-// sale authorization cannot work against it.
-const TESTNET_DEFAULTS = {
-  STELLAR_RPC_URL: "https://soroban-testnet.stellar.org",
-  STELLAR_NETWORK_PASSPHRASE: "Test SDF Network ; September 2015",
-  ORACLE_AGGREGATOR_ID: "CDMKBMNJ2YZTARAM4ZUU7HZJZA7UUYJU76ZOAN2SCR3WJYZSSHXV7ESW",
-  CONTROLLER_ID: "CBDJIPZOC7KH3ICK57MAUZMUXBQ5XF56WJLRP2OY6FF5V2HOFDOFXVY3",
-  RISK_VAULT_ID: "CCJLBWEOPNUHIUNOGZMUDQ6EGO563SA3WSEX2NENEDCTJDZOKN3LLDKF",
-  GOVERNANCE_ID: "CATUCJILWACDDEAIFXRL6HXSYDZ7TLOXHMUBKBG4URDOUJHEO7QAJ6NE",
-  FLIGHT_POOL_MANAGER_ID: "CAA7DVZKQEA7JENAMI7DEKPGAWJQMPY6MKDED2DG2ZCK2G535X5V2PI7",
-  // Real AeroAPI (the executor defaulted to its local mock; that makes no
-  // sense in a serverless deployment). Override for mock-api testing.
-  AEROAPI_BASE_URL: "https://aeroapi.flightaware.com/aeroapi",
-};
-
-function envOrDefault(name: keyof typeof TESTNET_DEFAULTS): string {
-  return process.env[name] ?? TESTNET_DEFAULTS[name];
-}
+// Real AeroAPI (the executor defaulted to its local mock; that makes no
+// sense in a serverless deployment). Override for mock-api testing. Not a
+// network setting: the same host serves every Stellar network.
+const AEROAPI_BASE_URL_DEFAULT = "https://aeroapi.flightaware.com/aeroapi";
 
 function requireEnv(name: string): string {
   const val = process.env[name];
@@ -41,23 +29,26 @@ function requireEnv(name: string): string {
 }
 
 export function loadConfig(): Config {
+  // First, and before any secret is read: a wrong-network deployment must
+  // report the network problem, not a missing key.
+  const net = loadNetworkConfig();
   return {
-    stellarRpcUrl: envOrDefault("STELLAR_RPC_URL"),
-    networkPassphrase: envOrDefault("STELLAR_NETWORK_PASSPHRASE"),
-    oracleAggregatorId: envOrDefault("ORACLE_AGGREGATOR_ID"),
-    controllerId: envOrDefault("CONTROLLER_ID"),
-    riskVaultId: envOrDefault("RISK_VAULT_ID"),
-    governanceId: envOrDefault("GOVERNANCE_ID"),
+    stellarRpcUrl: net.stellarRpcUrl,
+    networkPassphrase: net.networkPassphrase,
+    oracleAggregatorId: net.contractIds.oracleAggregator,
+    controllerId: net.contractIds.controller,
+    riskVaultId: net.contractIds.riskVault,
+    governanceId: net.contractIds.governance,
     // Phase 3 — replaces RECOVERY_POOL_ID; recovery accounting is now
     // folded into FlightPoolManager.
-    flightPoolManagerId: envOrDefault("FLIGHT_POOL_MANAGER_ID"),
+    flightPoolManagerId: net.contractIds.flightPoolManager,
     oracleSecretKey: requireEnv("ORACLE_SECRET_KEY"),
     keeperSecretKey: requireEnv("KEEPER_SECRET_KEY"),
     ttlExtenderSecretKey: requireEnv("TTL_EXTENDER_SECRET_KEY"),
     // Optional 4th identity: GovernanceModule admin for the governance
     // jobs and the intake scripts. Never the owner key.
     governanceAdminSecretKey: process.env.GOVERNANCE_ADMIN_SECRET_KEY || undefined,
-    aeroApiBaseUrl: envOrDefault("AEROAPI_BASE_URL"),
+    aeroApiBaseUrl: process.env.AEROAPI_BASE_URL || AEROAPI_BASE_URL_DEFAULT,
     aeroApiKey: process.env.AEROAPI_KEY ?? "",
     // Settle cron: first AeroAPI look at an insured flight comes this long
     // after its scheduled arrival (public promise: settled within 24h of
@@ -84,8 +75,13 @@ function parsePositiveInt(raw: string | undefined, fallback: number): number {
 }
 
 /**
- * Non-secret view for the health endpoint. Never throws on missing
- * secrets — it reports their presence as booleans only.
+ * Non-secret view of the validated config for the admin read endpoints
+ * (`network` is the passphrase — the name predates the declared network).
+ * Throws like `loadConfig` on an invalid network config; unlike it, never
+ * on missing secrets, whose presence it reports as booleans only.
+ *
+ * The health endpoint does NOT use this: it has to answer even when the
+ * config is broken, so it reads `describeNetworkConfig()` instead.
  */
 export function loadPublicConfig(): {
   network: string;
@@ -99,20 +95,20 @@ export function loadPublicConfig(): {
   };
   hasKeys: { oracle: boolean; keeper: boolean; ttl: boolean };
 } {
+  const net = loadNetworkConfig();
   return {
-    network: envOrDefault("STELLAR_NETWORK_PASSPHRASE"),
-    rpcUrl: envOrDefault("STELLAR_RPC_URL"),
-    contractIds: {
-      oracleAggregator: envOrDefault("ORACLE_AGGREGATOR_ID"),
-      controller: envOrDefault("CONTROLLER_ID"),
-      riskVault: envOrDefault("RISK_VAULT_ID"),
-      governance: envOrDefault("GOVERNANCE_ID"),
-      flightPoolManager: envOrDefault("FLIGHT_POOL_MANAGER_ID"),
-    },
-    hasKeys: {
-      oracle: Boolean(process.env.ORACLE_SECRET_KEY),
-      keeper: Boolean(process.env.KEEPER_SECRET_KEY),
-      ttl: Boolean(process.env.TTL_EXTENDER_SECRET_KEY),
-    },
+    network: net.networkPassphrase,
+    rpcUrl: net.stellarRpcUrl,
+    contractIds: net.contractIds,
+    hasKeys: signingKeysPresent(),
+  };
+}
+
+/** Which signing keys are configured — booleans only, never the keys. */
+export function signingKeysPresent(): { oracle: boolean; keeper: boolean; ttl: boolean } {
+  return {
+    oracle: Boolean(process.env.ORACLE_SECRET_KEY),
+    keeper: Boolean(process.env.KEEPER_SECRET_KEY),
+    ttl: Boolean(process.env.TTL_EXTENDER_SECRET_KEY),
   };
 }

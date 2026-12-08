@@ -62,7 +62,11 @@ import { run as exposureRun, type ExposureDeps } from "../../api/_lib/governance
 import type { GovConfig } from "../../api/_lib/governance/config";
 import { allowRequest, clientIp } from "../../api/_lib/rate_limit";
 import type { SorobanClient } from "../../api/_lib/soroban_client";
-import { check, summarize } from "../../scripts/e2e/harness";
+import { check, setTestNetworkEnv, summarize } from "../../scripts/e2e/harness";
+
+// exposure_collector's run() reads its contract ids from the validated
+// network config, which has no defaults — give it a complete one.
+setTestNetworkEnv();
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const sql = getDb();

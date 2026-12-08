@@ -1,10 +1,12 @@
 import tailwindcss from "@tailwindcss/vite"
 import react from "@vitejs/plugin-react"
-import { createLogger, defineConfig } from "vite"
+import { createLogger, defineConfig, loadEnv, type Plugin } from "vite"
 import { nodePolyfills } from "vite-plugin-node-polyfills"
 import wasm from "vite-plugin-wasm"
 import { execSync } from "node:child_process"
 import pkg from "./package.json"
+import { frontendBuildProblems } from "./api/_lib/network_rules"
+import { TESTNET_CONTRACT_IDS } from "./src/contracts/testnet_ids"
 
 /**
  * The commit this bundle was built from — surfaced on the Information page
@@ -48,10 +50,47 @@ logger.error = (msg, options) => {
 	})
 }
 
+/**
+ * Refuse to build (or serve) a bundle whose network settings do not add up.
+ *
+ * `PUBLIC_STELLAR_NETWORK` is a correctness variable, not a label: it hides
+ * the +MINT faucet, picks the explorer, and drives the wallet-mismatch
+ * banner — while the addresses and RPC the bundle actually uses come from
+ * OTHER variables, each of which used to fall back silently. So a build
+ * that declares a network must be complete and self-consistent for it:
+ * passphrase and RPC present and matching, and on PUBLIC every contract
+ * address set, none of them a testnet one. Rules: api/_lib/network_rules.ts.
+ *
+ * An undeclared network stays allowed for local work (the app's LOCAL
+ * defaults) but not for a hosted build, where it would ship a site pointed
+ * at localhost.
+ */
+function assertNetworkConfig(): Plugin {
+	return {
+		name: "assert-network-config",
+		config(userConfig, { mode }) {
+			const root = userConfig.root ?? process.cwd()
+			// loadEnv merges the .env files with process.env, process.env winning —
+			// the same view of PUBLIC_* the bundle is about to be built from.
+			const env = loadEnv(mode, userConfig.envDir || root, "PUBLIC_")
+			const problems = frontendBuildProblems(env, {
+				deployed: Boolean(process.env.VERCEL),
+				testnetContractIds: Object.values(TESTNET_CONTRACT_IDS),
+			})
+			if (problems.length > 0) {
+				throw new Error(
+					["Network config is invalid — refusing to build:", ...problems.map((p) => `  - ${p}`)].join("\n"),
+				)
+			}
+		},
+	}
+}
+
 // https://vite.dev/config/
 export default defineConfig({
 	customLogger: logger,
 	plugins: [
+		assertNetworkConfig(),
 		tailwindcss(),
 		react(),
 		nodePolyfills({

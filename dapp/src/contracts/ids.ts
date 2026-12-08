@@ -1,29 +1,40 @@
 /**
  * The single edit point for contract addresses. A redeploy (see the
- * vault-redeploy runbook) means updating this file — or, without a code
- * change, setting the matching PUBLIC_*_ID env vars at build time.
- * Defaults: 2026-07-29 testnet deployment (mirrors api/_lib/config.ts and
- * deployments/testnet.json). The 07-11 and 07-18 sets are abandoned.
+ * vault-redeploy runbook) means updating ./testnet_ids.ts — or, without a
+ * code change, setting the matching PUBLIC_*_ID env vars at build time.
+ *
+ * Off mainnet, an unset variable falls back to the testnet deployment.
+ * On a PUBLIC (mainnet) build there is NO fallback: every address must be
+ * set, and a missing one throws at load. A mainnet page quietly reading
+ * testnet addresses would show a dead market and send wallets to contracts
+ * that do not exist on that network — a blank page with the reason in the
+ * console is the better failure. `vite.config.ts` enforces the same rule at
+ * build time, so this should never be reached in a shipped bundle.
  */
+import { TESTNET_CONTRACT_IDS } from "./testnet_ids"
+
 const env = import.meta.env
+const isPublicNetwork = env.PUBLIC_STELLAR_NETWORK === "PUBLIC"
+
+function contractId(
+	envVar: string,
+	key: keyof typeof TESTNET_CONTRACT_IDS,
+): string {
+	const fromEnv = env[envVar] as string | undefined
+	if (fromEnv) return fromEnv
+	if (isPublicNetwork) {
+		throw new Error(
+			`${envVar} is not set — a PUBLIC (mainnet) build has no default contract addresses`,
+		)
+	}
+	return TESTNET_CONTRACT_IDS[key]
+}
 
 export const CONTRACT_IDS = {
-	controller:
-		(env.PUBLIC_CONTROLLER_ID as string | undefined) ||
-		"CBDJIPZOC7KH3ICK57MAUZMUXBQ5XF56WJLRP2OY6FF5V2HOFDOFXVY3",
-	governanceModule:
-		(env.PUBLIC_GOVERNANCE_ID as string | undefined) ||
-		"CATUCJILWACDDEAIFXRL6HXSYDZ7TLOXHMUBKBG4URDOUJHEO7QAJ6NE",
-	oracleAggregator:
-		(env.PUBLIC_ORACLE_AGGREGATOR_ID as string | undefined) ||
-		"CDMKBMNJ2YZTARAM4ZUU7HZJZA7UUYJU76ZOAN2SCR3WJYZSSHXV7ESW",
-	riskVault:
-		(env.PUBLIC_RISK_VAULT_ID as string | undefined) ||
-		"CCJLBWEOPNUHIUNOGZMUDQ6EGO563SA3WSEX2NENEDCTJDZOKN3LLDKF",
-	mockUsdc:
-		(env.PUBLIC_MOCK_USDC_ID as string | undefined) ||
-		"CDYZY5QA77SCNRKS7AOSVLCRKGI7TKYCWNAIHMOAKTZ5FLS3SR5MAE5Z",
-	flightPoolManager:
-		(env.PUBLIC_FLIGHT_POOL_MANAGER_ID as string | undefined) ||
-		"CAA7DVZKQEA7JENAMI7DEKPGAWJQMPY6MKDED2DG2ZCK2G535X5V2PI7",
+	controller: contractId("PUBLIC_CONTROLLER_ID", "controller"),
+	governanceModule: contractId("PUBLIC_GOVERNANCE_ID", "governanceModule"),
+	oracleAggregator: contractId("PUBLIC_ORACLE_AGGREGATOR_ID", "oracleAggregator"),
+	riskVault: contractId("PUBLIC_RISK_VAULT_ID", "riskVault"),
+	mockUsdc: contractId("PUBLIC_MOCK_USDC_ID", "mockUsdc"),
+	flightPoolManager: contractId("PUBLIC_FLIGHT_POOL_MANAGER_ID", "flightPoolManager"),
 } as const

@@ -134,6 +134,25 @@ jobs:
       - name: vite build
         run: npx vite build
 
+      # The network config fails closed: nothing falls back to testnet, and
+      # a build that declares mainnet must be complete. Both halves are
+      # pinned here — the rules themselves, and that vite actually applies
+      # them (a plugin dropped from the config would pass the rule tests).
+      - name: Network config — fail-closed rules + loaders
+        run: npm run test:config
+
+      - name: Network config — vite refuses an incomplete mainnet build
+        run: |
+          if PUBLIC_STELLAR_NETWORK=PUBLIC npx vite build > /tmp/mainnet-build.log 2>&1; then
+            echo "::error::a PUBLIC build with no passphrase, RPC or contract IDs was accepted"
+            exit 1
+          fi
+          grep -q "Network config is invalid" /tmp/mainnet-build.log || {
+            echo "::error::the build failed, but not on the network config check"
+            cat /tmp/mainnet-build.log
+            exit 1
+          }
+
       # ── e2e suites — the executor's functional gate ──────────────────
       # The oracle/sale-auth/route-guard/interventions logic (dapp/api)
       # was previously verified by review only; these three suites are its
