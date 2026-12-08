@@ -136,13 +136,18 @@ export async function checkPass(
   );
 
   if (dbAvailable()) {
-    const runs = await recentCronRuns(new Date(now - 2 * 3600_000).toISOString());
     const staleJobs: string[] = [];
     // Must track dapp/vercel.json — a cadence that is too tight here reports a
     // healthy job as stale on every check (queue_maintainer ran `*/5` when this
     // map was written; it is `2-59/15` now, so a 10-min threshold false-flagged
     // it constantly and trained the eye to ignore the stale-cron warning).
     const cadenceMin: Record<string, number> = { settler: 5, queue_maintainer: 15, classifier: 60, fetcher: 120, revive: 60, gov_exposure: 60, weather: 120 };
+    // The lookback must cover the WIDEST tolerance below, not a fixed 2h: with
+    // a 2h window, a `fetcher`/`weather` run aged 120–240min is outside the
+    // query, `latest` is undefined, and a healthy job reads as stale (roughly
+    // half the time for those two). Derive it from the slowest cadence.
+    const lookbackMs = 2 * Math.max(...Object.values(cadenceMin)) * 60_000;
+    const runs = await recentCronRuns(new Date(now - lookbackMs).toISOString());
     for (const [job, mins] of Object.entries(cadenceMin)) {
       const latest = runs?.find((r) => r.job === job);
       if (!latest || now - new Date(latest.started_at).getTime() > 2 * mins * 60_000) staleJobs.push(job);
