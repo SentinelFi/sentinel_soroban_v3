@@ -6,6 +6,8 @@ import type { Page } from "playwright";
 import { markToasts, origin, readSettledText } from "./_helpers";
 
 const MINT_TIMEOUT_MS = 60_000;
+/** useTxFlow's default `resetDelayMs` (1500) plus margin. */
+const TX_FLOW_RESET_MS = 2_500;
 
 /**
  * Text of the TopBar USDC balance chip (needs a connected actor + lg viewport).
@@ -39,7 +41,15 @@ export async function mint(page: Page): Promise<{ ok: boolean; error?: string }>
   const deadline = Date.now() + MINT_TIMEOUT_MS;
   while (Date.now() < deadline) {
     const now = await readBalanceChip(page);
-    if (now !== before && now !== "…" && now !== "—" && now !== "") return { ok: true };
+    if (now !== before && now !== "…" && now !== "—" && now !== "") {
+      // The chip updates while the tx flow is still in its "success" state,
+      // and useTxFlow.run() silently refuses to start until it is back to
+      // "idle" — with the button looking enabled the whole time. A second
+      // +MINT inside that window is a no-op that then times out here (how U1,
+      // the only two-click actor, ended the 2026-12-08 setup one mint short).
+      await page.waitForTimeout(TX_FLOW_RESET_MS);
+      return { ok: true };
+    }
     const errToast = page.locator('[data-testid="toast-item"][data-type="error"]:not([data-e2e-seen])');
     if ((await errToast.count()) > 0) {
       const text = ((await errToast.first().textContent()) ?? "").trim();

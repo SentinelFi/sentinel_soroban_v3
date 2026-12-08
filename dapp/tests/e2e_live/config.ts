@@ -49,6 +49,48 @@ export interface LiveConfig {
   soakHours: number;
 }
 
+/**
+ * Contract IDs: `deployments/testnet.json` is the source of truth, env vars
+ * may override — but NEVER silently. `dapp/.env` is a local dev file that
+ * outlives deployments, so an ambient `*_ID` from an older deploy would point
+ * the harness's whole chain-truth layer at a dead contract while the deployed
+ * backend talks to the live one: every route reads `Unknown`, and the soak's
+ * evidence is worthless rather than absent. Observed 2026-12-08 — `.env` held
+ * a pre-07-29 set, so `route_status` returned `Unknown` for seeded routes that
+ * `/api/routes` resolved fine.
+ *
+ * So: a differing override is a hard stop unless it is declared deliberate
+ * with `E2E_ALLOW_CONTRACT_OVERRIDE=1` (for a soak against a fresh deploy
+ * whose manifest is not committed yet).
+ */
+function resolveContracts(c: Record<string, { address: string }>): LiveConfig["contracts"] {
+  const spec = [
+    ["controller", "CONTROLLER_ID", "controller"],
+    ["oracle", "ORACLE_AGGREGATOR_ID", "oracle_aggregator"],
+    ["riskVault", "RISK_VAULT_ID", "risk_vault"],
+    ["governance", "GOVERNANCE_ID", "governance_module"],
+    ["flightPoolManager", "FLIGHT_POOL_MANAGER_ID", "flight_pool_manager"],
+    ["mockUsdc", "MOCK_USDC_ID", "mock_usdc"],
+  ] as const;
+
+  const out = {} as Record<string, string>;
+  const drift: string[] = [];
+  for (const [field, envVar, manifestKey] of spec) {
+    const manifest = c[manifestKey]!.address;
+    const override = process.env[envVar];
+    if (override && override !== manifest) drift.push(`  ${envVar}: env ${override} ≠ manifest ${manifest}`);
+    out[field] = override ?? manifest;
+  }
+  if (drift.length > 0 && process.env.E2E_ALLOW_CONTRACT_OVERRIDE !== "1") {
+    throw new Error(
+      `contract IDs in the environment disagree with deployments/testnet.json:\n${drift.join("\n")}\n` +
+        `Unset them (they are probably stale values in dapp/.env — pin the ones you want in ` +
+        `dapp/.env.e2e_live, which is read first), or set E2E_ALLOW_CONTRACT_OVERRIDE=1 if the override is deliberate.`,
+    );
+  }
+  return out as unknown as LiveConfig["contracts"];
+}
+
 export function loadLiveConfig(): LiveConfig {
   loadEnvFile(join(DAPP_ROOT, ".env.e2e_live"));
   loadEnvFile(join(DAPP_ROOT, ".env")); // fallback: GOVERNANCE_DB_URL etc.
@@ -67,14 +109,7 @@ export function loadLiveConfig(): LiveConfig {
     networkPassphrase:
       process.env.STELLAR_NETWORK_PASSPHRASE ?? "Test SDF Network ; September 2015",
     horizonUrl: process.env.STELLAR_HORIZON_URL ?? "https://horizon-testnet.stellar.org",
-    contracts: {
-      controller: process.env.CONTROLLER_ID ?? c.controller!.address,
-      oracle: process.env.ORACLE_AGGREGATOR_ID ?? c.oracle_aggregator!.address,
-      riskVault: process.env.RISK_VAULT_ID ?? c.risk_vault!.address,
-      governance: process.env.GOVERNANCE_ID ?? c.governance_module!.address,
-      flightPoolManager: process.env.FLIGHT_POOL_MANAGER_ID ?? c.flight_pool_manager!.address,
-      mockUsdc: process.env.MOCK_USDC_ID ?? c.mock_usdc!.address,
-    },
+    contracts: resolveContracts(c),
     maxPolicies: Number(process.env.E2E_MAX_POLICIES ?? 56), // 50 planned + retry headroom
     headful: process.env.E2E_HEADFUL === "1",
     adminJwt: process.env.ADMIN_JWT || undefined,
