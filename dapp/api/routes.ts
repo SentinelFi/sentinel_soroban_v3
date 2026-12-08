@@ -2,7 +2,7 @@ import type { VercelRequest, VercelResponse } from "@vercel/node";
 import { loadRoutesConfig, fileTerms, type RouteEntry } from "./_lib/routes_config.js";
 import { airportTz } from "./_lib/airport_tz.js";
 import { allowRequest, clientIp } from "./_lib/rate_limit.js";
-import { getDb } from "./_lib/governance/db.js";
+import { getDb, withDbTimeout } from "./_lib/governance/db.js";
 import { loadGovConfig } from "./_lib/governance/config.js";
 import { GovSubmitter } from "./_lib/governance/submitter.js";
 // Node ESM (the deployed runtime) hard-requires the JSON import attribute.
@@ -216,7 +216,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
   if (process.env.GOVERNANCE_DB_URL) {
     try {
       const sql = getDb();
-      const rows = (await sql`select flight_id, origin, dest, status from routes`) as unknown as Array<{
+      const rows = (await withDbTimeout(() => sql`select flight_id, origin, dest, status from routes`, {
+        label: "routes-overlay",
+      })) as unknown as Array<{
         flight_id: string;
         origin: string;
         dest: string;

@@ -1,5 +1,5 @@
 import type { VercelRequest, VercelResponse } from "@vercel/node";
-import { getDb } from "./_lib/governance/db.js";
+import { getDb, withDbTimeout } from "./_lib/governance/db.js";
 import { allowRequest, clientIp } from "./_lib/rate_limit.js";
 
 /**
@@ -68,7 +68,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
   }
   try {
     const sql = getDb();
-    const [boughtRows, settledRows] = await Promise.all([
+    const [boughtRows, settledRows] = await withDbTimeout(() => Promise.all([
       q.buyer
         ? (sql`
             select tx_hash, premium_units, bought_at
@@ -88,7 +88,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
       ` as unknown as Promise<
         Array<{ tx_hash: string | null; outcome: string; settled_at: string }>
       >,
-    ]);
+    ]));
     const bought = boughtRows[0]
       ? {
           tx_hash: boughtRows[0].tx_hash,

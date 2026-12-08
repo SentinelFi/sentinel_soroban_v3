@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query"
+import { apiFetch } from "../util/apiFetch"
 
 /**
  * Scheduled departure times for (flight, day) pairs, read from the
@@ -37,7 +38,7 @@ export function useFlightSchedules(items: ScheduleKey[]) {
 		staleTime: 5 * 60_000,
 		retry: 1,
 		queryFn: async () => {
-			const res = await fetch("/api/flight-schedules", {
+			const res = await apiFetch("/api/flight-schedules", {
 				method: "POST",
 				headers: { "content-type": "application/json" },
 				body: JSON.stringify({ items: body }),

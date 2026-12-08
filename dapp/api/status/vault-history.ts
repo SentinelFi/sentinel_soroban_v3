@@ -1,5 +1,5 @@
 import type { VercelRequest, VercelResponse } from "@vercel/node";
-import { getDb } from "../_lib/governance/db.js";
+import { getDb, withDbTimeout } from "../_lib/governance/db.js";
 import { allowRequest, clientIp } from "../_lib/rate_limit.js";
 
 /**
@@ -46,7 +46,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
       // Two near-identical queries rather than an interpolated bucket
       // expression: the bucket feeds DISTINCT ON and ORDER BY, so it must
       // stay a literal the planner can index, never caller-shaped SQL.
-      rows = (await (daily
+      rows = (await withDbTimeout(async () => await (daily
         ? sql`
         select ts::text, total_assets::text, share_price::text
         from (
@@ -66,7 +66,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
           order by date_trunc('hour', ts), ts desc
         ) bucketed
         order by ts asc
-      `)) as unknown as typeof rows;
+      `), { label: "vault-history" })) as unknown as typeof rows;
       db_available = true;
 
       // Extend BACKWARDS with the daily share-price series for any day older
@@ -86,14 +86,14 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
       if (daily) {
         try {
           const firstTs = rows[0]?.ts ?? null;
-          const backfill = (await sql`
+          const backfill = (await withDbTimeout(() => sql`
             select day, share_price::text
             from share_price_daily
             where (${firstTs}::timestamptz is null
                    or to_timestamp(day * 86400) < ${firstTs}::timestamptz)
               and to_timestamp(day * 86400) > now() - make_interval(hours => ${hours})
             order by day asc
-          `) as unknown as Array<{ day: number; share_price: string }>;
+          `)) as unknown as Array<{ day: number; share_price: string }>;
           if (backfill.length > 0) {
             rows = [
               ...backfill.map((b) => ({
@@ -118,6 +118,14 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
   // History is append-only and HOURLY-bucketed: a 10-minute shared cache
   // can never be more than one bucket behind, and stale-while-revalidate
   // keeps answers instant while the CDN refreshes in the background.
-  res.setHeader("Cache-Control", "public, max-age=600, stale-while-revalidate=3600");
+  //
+  // Only a REAL answer is cacheable. A degraded one (DB configured but
+  // unreachable or timed out) parked at the edge for ten minutes would keep
+  // every visitor on the empty fallback long after the DB recovered.
+  const degraded = Boolean(process.env.GOVERNANCE_DB_URL) && !db_available;
+  res.setHeader(
+    "Cache-Control",
+    degraded ? "no-store" : "public, max-age=600, stale-while-revalidate=3600",
+  );
   res.status(200).json({ rows, db_available, as_of: new Date().toISOString() });
 }

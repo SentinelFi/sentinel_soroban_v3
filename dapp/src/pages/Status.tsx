@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query"
 import { relTime, utcDateTime } from "../lib/format"
+import { apiFetch } from "../util/apiFetch"
 
 /**
  * SYSTEM STATUS — public job-health board (linked from the footer).
@@ -24,7 +25,7 @@ export default function Status() {
 	const q = useQuery({
 		queryKey: ["public-status"],
 		queryFn: async (): Promise<{ jobs: JobStatus[]; as_of: string }> => {
-			const res = await fetch("/api/status/runs")
+			const res = await apiFetch("/api/status/runs")
 			if (!res.ok) throw new Error(`HTTP ${res.status}`)
 			return res.json()
 		},
@@ -37,13 +38,15 @@ export default function Status() {
 	// Inline colors — the serious theme's .board-figure override outranks
 	// Tailwind color utilities, so the tone must be set on the element.
 	const overall =
-		q.isLoading || jobs.length === 0
-			? { word: "READING…", color: "var(--color-mute)" }
-			: failing > 0
-				? { word: "ISSUES DETECTED", color: "var(--color-loss)" }
-				: ran.length === 0
-					? { word: "STANDBY", color: "var(--color-gold)" }
-					: { word: "OPERATIONAL", color: "var(--color-win)" }
+		q.isError && jobs.length === 0
+			? { word: "STATUS UNAVAILABLE", color: "var(--color-gold)" }
+			: q.isLoading || jobs.length === 0
+				? { word: "READING…", color: "var(--color-mute)" }
+				: failing > 0
+					? { word: "ISSUES DETECTED", color: "var(--color-loss)" }
+					: ran.length === 0
+						? { word: "STANDBY", color: "var(--color-gold)" }
+						: { word: "OPERATIONAL", color: "var(--color-win)" }
 
 	return (
 		<div className="mx-auto max-w-4xl px-4 py-10">

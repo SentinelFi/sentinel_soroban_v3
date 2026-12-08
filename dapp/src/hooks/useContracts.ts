@@ -23,6 +23,7 @@ import riskVaultClient from "../contracts/risk_vault"
 import mockUsdcClient from "../contracts/mock_usdc"
 import flightPoolManagerClient from "../contracts/flight_pool_manager"
 import { CANDIDATE_ROUTES } from "../config/routes"
+import { apiFetch } from "../util/apiFetch"
 
 // NOTE: the wallet→client publicKey sync now lives in WalletProvider —
 // it runs once for every page, so write pages no longer need (and no
@@ -308,7 +309,7 @@ interface ApiRouteRow {
  * BetSlip re-verifies `route_status` on-chain at buy time.
  */
 async function fetchRouteCatalog(): Promise<UiRoute[]> {
-	const res = await fetch("/api/routes")
+	const res = await apiFetch("/api/routes")
 	if (!res.ok) throw new Error(`HTTP ${res.status}`)
 	const body = (await res.json()) as { count: number; routes: ApiRouteRow[] }
 	const ordered = [...(body.routes ?? [])].sort(

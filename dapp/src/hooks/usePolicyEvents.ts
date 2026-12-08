@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query"
+import { apiFetch } from "../util/apiFetch"
 
 /**
  * Purchase + settlement transaction hashes for one (flight, date) pair,
@@ -36,7 +37,7 @@ export function usePolicyEvents(
 		retry: 1,
 		queryFn: async (): Promise<PolicyEvents> => {
 			try {
-				const res = await fetch("/api/policy-events", {
+				const res = await apiFetch("/api/policy-events", {
 					method: "POST",
 					headers: { "content-type": "application/json" },
 					body: JSON.stringify({

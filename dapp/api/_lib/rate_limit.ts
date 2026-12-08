@@ -1,5 +1,5 @@
 import type { VercelRequest } from "@vercel/node";
-import { getDb } from "./governance/db.js";
+import { enableRlsIfOff, ensureOnce, forgetEnsured, getDb, withDbTimeout } from "./governance/db.js";
 
 /**
  * Fixed-window rate limiting for the public, unauthenticated endpoints
@@ -17,6 +17,11 @@ import { getDb } from "./governance/db.js";
  *
  * Fail-open on DB errors by design: a DB blip must not close the public
  * storefront; the in-memory layer still bounds a single hot instance.
+ *
+ * The same goes for a DB that is merely SLOW. This runs in front of every
+ * public endpoint, so the counter gets a short budget and the request goes
+ * ahead on the in-memory layer when it is spent — a throttle that can stall
+ * the thing it protects is worse than no throttle.
  */
 
 const WINDOW_SECS = 60;
@@ -38,30 +43,54 @@ function memoryAllow(bucket: string, limit: number, nowSecs: number): boolean {
   return entry.count <= limit;
 }
 
+/** Budget for the DB counter, cold start included. Past it, fail open. */
+const DB_BUDGET_MS = 2_500;
+const TABLE = "api_rate_limits";
+const PRUNE_EVERY_MS = 60_000;
+let lastPrune = 0;
+
 async function dbAllow(bucket: string, limit: number): Promise<boolean | null> {
   if (!process.env.GOVERNANCE_DB_URL) return null;
   try {
-    const sql = getDb();
-    await sql`
-      create table if not exists api_rate_limits (
-        bucket text not null,
-        window_start timestamptz not null,
-        count int not null,
-        primary key (bucket, window_start)
-      )
-    `;
-    await sql`alter table api_rate_limits enable row level security`;
-    await sql`delete from api_rate_limits where window_start < now() - interval '1 hour'`;
-    const rows = (await sql`
-      insert into api_rate_limits (bucket, window_start, count)
-      values (${bucket}, date_trunc('minute', now()), 1)
-      on conflict (bucket, window_start) do update
-        set count = api_rate_limits.count + 1
-        where api_rate_limits.count < ${limit}
-      returning count
-    `) as unknown as unknown[];
-    return rows.length > 0;
+    return await withDbTimeout(
+      async () => {
+        const sql = getDb();
+        // Once per instance, never per request: this used to run
+        // `alter table … enable row level security` on EVERY public call,
+        // which queues for an ACCESS EXCLUSIVE lock each time. One slow
+        // holder then parked every public endpoint behind it while the
+        // crons, which never touch this table, carried on (2026-12-08).
+        await ensureOnce(TABLE, async () => {
+          await sql`
+            create table if not exists api_rate_limits (
+              bucket text not null,
+              window_start timestamptz not null,
+              count int not null,
+              primary key (bucket, window_start)
+            )
+          `;
+          await enableRlsIfOff(sql, TABLE);
+        });
+        // Housekeeping, not correctness — a stale window is never read again.
+        const now = Date.now();
+        if (now - lastPrune > PRUNE_EVERY_MS) {
+          lastPrune = now;
+          await sql`delete from api_rate_limits where window_start < now() - interval '1 hour'`;
+        }
+        const rows = (await sql`
+          insert into api_rate_limits (bucket, window_start, count)
+          values (${bucket}, date_trunc('minute', now()), 1)
+          on conflict (bucket, window_start) do update
+            set count = api_rate_limits.count + 1
+            where api_rate_limits.count < ${limit}
+          returning count
+        `) as unknown as unknown[];
+        return rows.length > 0;
+      },
+      { ms: DB_BUDGET_MS, label: "rate-limit" },
+    );
   } catch (err) {
+    forgetEnsured(TABLE); // if the table went away, the next call recreates it
     console.warn(`[rate-limit] DB counter failed (${err}) — in-memory layer only.`);
     return null;
   }

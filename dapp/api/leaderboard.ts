@@ -1,5 +1,5 @@
 import type { VercelRequest, VercelResponse } from "@vercel/node";
-import { getDb } from "./_lib/governance/db.js";
+import { getDb, withDbTimeout } from "./_lib/governance/db.js";
 import { allowRequest, clientIp } from "./_lib/rate_limit.js";
 import {
   paidSettlementForPolicy,
@@ -167,7 +167,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
 
   if (process.env.GOVERNANCE_DB_URL) {
     try {
-      const results = await Promise.all(WINDOWS.map((w) => topTravelers(WINDOW_HOURS[w])));
+      const results = await withDbTimeout(() => Promise.all(WINDOWS.map((w) => topTravelers(WINDOW_HOURS[w]))), {
+        label: "leaderboard",
+      });
       windows = Object.fromEntries(WINDOWS.map((w, i) => [w, results[i] ?? []]));
       db = true;
     } catch (err) {
@@ -176,7 +178,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
     }
   }
 
-  res.setHeader("Cache-Control", "public, max-age=60, s-maxage=300, stale-while-revalidate=600");
+  // Empty boards from a failed read must not sit at the edge for five minutes.
+  const degraded = Boolean(process.env.GOVERNANCE_DB_URL) && !db;
+  res.setHeader(
+    "Cache-Control",
+    degraded ? "no-store" : "public, max-age=60, s-maxage=300, stale-while-revalidate=600",
+  );
   res.status(200).json({ as_of: new Date().toISOString(), db, top_n: TOP_N, windows });
 }
 
@@ -188,7 +195,10 @@ async function serveSeat(buyer: string, res: VercelResponse): Promise<void> {
 
   if (process.env.GOVERNANCE_DB_URL) {
     try {
-      const results = await Promise.all(WINDOWS.map((w) => travelerSeat(WINDOW_HOURS[w], buyer)));
+      const results = await withDbTimeout(
+        () => Promise.all(WINDOWS.map((w) => travelerSeat(WINDOW_HOURS[w], buyer))),
+        { label: "leaderboard-seat" },
+      );
       windows = Object.fromEntries(WINDOWS.map((w, i) => [w, results[i] ?? null]));
       db = true;
     } catch (err) {

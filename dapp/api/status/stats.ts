@@ -1,6 +1,6 @@
 import type { VercelRequest, VercelResponse } from "@vercel/node";
 import { loadConfig } from "../_lib/config.js";
-import { getDb } from "../_lib/governance/db.js";
+import { getDb, withDbTimeout } from "../_lib/governance/db.js";
 import { allowRequest, clientIp } from "../_lib/rate_limit.js";
 import { publicError } from "../_lib/public_error.js";
 import { SorobanClient } from "../_lib/soroban_client.js";
@@ -58,22 +58,22 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
     if (process.env.GOVERNANCE_DB_URL) {
       try {
         const sql = getDb();
-        const rows = (await sql`
+        const rows = (await withDbTimeout(() => sql`
           select outcome, count(*)::int as count from settlements
           where outcome in (${FlightStatus.ToBeSettledDelayed}, ${FlightStatus.ToBeSettledCancelled})
           group by outcome
-        `) as unknown as Array<{ outcome: string; count: number }>;
+        `)) as unknown as Array<{ outcome: string; count: number }>;
         const byOutcome = Object.fromEntries(rows.map((r) => [r.outcome, r.count]));
         delayed_count = byOutcome[FlightStatus.ToBeSettledDelayed] ?? 0;
         cancelled_count = byOutcome[FlightStatus.ToBeSettledCancelled] ?? 0;
         insurances_paid = delayed_count + cancelled_count;
-        recent_settlements = (await sql`
+        recent_settlements = (await withDbTimeout(() => sql`
           select flight_id, outcome from settlements
           where outcome in (${FlightStatus.ToBeSettledDelayed}, ${FlightStatus.ToBeSettledCancelled},
                             ${FlightStatus.ToBeSettledOnTime})
           order by ledger desc
           limit 8
-        `) as unknown as Array<{ flight_id: string; outcome: string }>;
+        `)) as unknown as Array<{ flight_id: string; outcome: string }>;
         db_available = true;
       } catch {
         // DB hiccup — chain-only fields above still answer.
