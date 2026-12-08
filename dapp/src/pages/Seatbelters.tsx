@@ -9,6 +9,7 @@ import { SkeletonRows } from "../components/Skeleton"
 import { useTheme } from "../providers/ThemeProvider"
 import { useWallet } from "../hooks/useWallet"
 import { useCopy } from "../copy"
+import { apiFetch } from "../util/apiFetch"
 
 /**
  * Seatbelters — the travelers' leaderboard. Buyers ranked by net P&L
@@ -93,13 +94,13 @@ function formatSigned(units: bigint): string {
 }
 
 async function fetchLeaderboard(): Promise<LeaderboardResponse> {
-	const res = await fetch("/api/leaderboard")
+	const res = await apiFetch("/api/leaderboard")
 	if (!res.ok) throw new Error(`HTTP ${res.status}`)
 	return (await res.json()) as LeaderboardResponse
 }
 
 async function fetchMySeat(address: string): Promise<SeatResponse> {
-	const res = await fetch(`/api/leaderboard?buyer=${encodeURIComponent(address)}`)
+	const res = await apiFetch(`/api/leaderboard?buyer=${encodeURIComponent(address)}`)
 	if (!res.ok) throw new Error(`HTTP ${res.status}`)
 	return (await res.json()) as SeatResponse
 }

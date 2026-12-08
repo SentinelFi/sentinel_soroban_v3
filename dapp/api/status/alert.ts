@@ -1,5 +1,5 @@
 import type { VercelRequest, VercelResponse } from "@vercel/node";
-import { getDb } from "../_lib/governance/db.js";
+import { getDb, withDbTimeout } from "../_lib/governance/db.js";
 import { allowRequest, clientIp } from "../_lib/rate_limit.js";
 import { JOB_REGISTRY, latestRuns } from "../_lib/governance/runs.js";
 import { publicError } from "../_lib/public_error.js";
@@ -44,7 +44,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
 
   const problems: string[] = [];
   try {
-    const latest = await latestRuns();
+    const latest = await withDbTimeout(() => latestRuns(), { label: "status-alert" });
     const byJob = new Map(latest.map((r) => [r.job, r]));
     const now = Date.now();
     const runTimes = latest.map((r) => Date.parse(String(r.ran_at))).filter((t) => Number.isFinite(t));
@@ -79,9 +79,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
 
     // Settlement barrier — engaged past two settler cycles = stalled.
     const sql = getDb();
-    const rows = (await sql`
+    const rows = (await withDbTimeout(() => sql`
       select value, data from ops_flags where key = 'barrier'
-    `) as unknown as Array<{ value: boolean; data: { since?: string } | null }>;
+    `)) as unknown as Array<{ value: boolean; data: { since?: string } | null }>;
     const barrier = rows[0];
     if (barrier?.value) {
       const since = barrier.data?.since;

@@ -254,10 +254,14 @@ export default function House() {
 
 	// trend series — real vault history once the mirror has samples,
 	// labelled illustrative fallback until then
-	// 3 / 7 / 30-day windows; each window is its own query (day-indexed
-	// snapshot reads), so switching ranges refetches only what it needs.
+	// 3 / 7 / 30-day windows over ONE fetched series: the range buttons
+	// slice what is already loaded, so switching never waits on the backend.
 	const [sharePriceDays, setSharePriceDays] = useState(3)
-	const { data: sharePrice } = useSharePriceSeries(sharePriceDays)
+	const {
+		data: sharePrice,
+		status: sharePriceStatus,
+		retry: retrySharePrice,
+	} = useSharePriceSeries(sharePriceDays)
 
 	// Realized yield from share-price drift across the visible window.
 	const realizedYield = useMemo(() => realizedFrom(sharePrice), [sharePrice])
@@ -515,39 +519,44 @@ export default function House() {
 			)}
 
 			{/* share-price history — real snapshots where available, else
-			    a labelled illustrative series */}
-			{sharePrice && sharePrice.points.length >= 2 && (
-				<section className="w3-chart-card">
-					<div className="mb-3 flex items-center justify-between gap-3">
-						<div>
-							<p className="label-px text-sky">
-								{t.house.sharePriceTitle}
-							</p>
-							<p className="mt-1 font-body text-fine text-mute">
-								{t.house.sharePriceSub(sharePriceDays)}
-							</p>
-						</div>
-						<div className="flex items-center gap-2">
-							{sharePrice.illustrative && (
-								<span className="w3-illustrative">
-									{t.house.illustrative}
-								</span>
-							)}
-							<div role="group" aria-label="Share price window" className="flex gap-1">
-								{[3, 7, 30].map((d) => (
-									<button
-										key={d}
-										type="button"
-										aria-pressed={sharePriceDays === d}
-										onClick={() => setSharePriceDays(d)}
-										className={`btn-px btn-sm ${sharePriceDays === d ? "btn-gold" : "btn-ghost"}`}
-									>
-										{d}D
-									</button>
-								))}
-							</div>
+			    a labelled illustrative series.
+			    The card and its range buttons are ALWAYS mounted: the body
+			    alone changes between loading / chart / unavailable. Tying the
+			    whole card to "has data" made it vanish — buttons included —
+			    whenever the history was slow, with nothing left to say why. */}
+			<section className="w3-chart-card" data-testid="share-price-card">
+				<div className="mb-3 flex items-center justify-between gap-3">
+					<div>
+						<p className="label-px text-sky">
+							{t.house.sharePriceTitle}
+						</p>
+						<p className="mt-1 font-body text-fine text-mute">
+							{t.house.sharePriceSub(sharePriceDays)}
+						</p>
+					</div>
+					<div className="flex items-center gap-2">
+						{sharePrice?.illustrative && (
+							<span className="w3-illustrative">
+								{t.house.illustrative}
+							</span>
+						)}
+						<div role="group" aria-label="Share price window" className="flex gap-1">
+							{[3, 7, 30].map((d) => (
+								<button
+									key={d}
+									type="button"
+									aria-pressed={sharePriceDays === d}
+									onClick={() => setSharePriceDays(d)}
+									className={`btn-px btn-sm ${sharePriceDays === d ? "btn-gold" : "btn-ghost"}`}
+								>
+									{d}D
+								</button>
+							))}
 						</div>
 					</div>
+				</div>
+				{sharePrice ? (
+					<>
 						{realizedYield && (
 							<p
 								className={`mb-2 font-body text-fine ${
@@ -570,8 +579,40 @@ export default function House() {
 						)}
 						{/* chart renders identically in both themes (no CRT overlay) */}
 						<SharePriceChart points={sharePrice.points} />
-				</section>
-			)}
+					</>
+				) : sharePriceStatus === "loading" ? (
+					// same 320×96 box the chart occupies, so nothing below
+					// jumps when the series lands
+					<div
+						role="status"
+						data-testid="share-price-loading"
+						className="skeleton flex items-center justify-center"
+						style={{ aspectRatio: "320 / 96" }}
+					>
+						<span className="font-body text-fine text-mute">
+							{t.house.sharePriceLoading}
+						</span>
+					</div>
+				) : (
+					<div
+						role="status"
+						data-testid="share-price-unavailable"
+						className="flex flex-col items-center justify-center gap-3 px-4 text-center"
+						style={{ aspectRatio: "320 / 96" }}
+					>
+						<p className="max-w-md font-body text-meta text-gold">
+							{t.house.sharePriceUnavailable}
+						</p>
+						<button
+							type="button"
+							className="btn-px btn-sm btn-ghost"
+							onClick={retrySharePrice}
+						>
+							{t.policies.retry}
+						</button>
+					</div>
+				)}
+			</section>
 
 			<div className="grid gap-6 lg:grid-cols-2">
 				{/* deposit */}

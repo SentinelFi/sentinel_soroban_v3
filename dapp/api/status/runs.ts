@@ -1,5 +1,5 @@
 import type { VercelRequest, VercelResponse } from "@vercel/node";
-import { getDb } from "../_lib/governance/db.js";
+import { getDb, withDbTimeout } from "../_lib/governance/db.js";
 import { allowRequest, clientIp } from "../_lib/rate_limit.js";
 import { JOB_REGISTRY, latestRuns } from "../_lib/governance/runs.js";
 import { publicError } from "../_lib/public_error.js";
@@ -25,9 +25,9 @@ const BARRIER_STALL_SECS = 600; // 2 settler cycles
 async function readBarrier(): Promise<{ engaged: boolean; stalled: boolean } | null> {
   try {
     const sql = getDb();
-    const rows = (await sql`
+    const rows = (await withDbTimeout(() => sql`
       select value, data, updated_at from ops_flags where key = 'barrier'
-    `) as unknown as Array<{ value: boolean; data: { since?: string; pending?: number } | null; updated_at: string }>;
+    `)) as unknown as Array<{ value: boolean; data: { since?: string; pending?: number } | null; updated_at: string }>;
     const row = rows[0];
     if (!row?.value) return { engaged: false, stalled: false };
     // since/pending are read to COMPUTE the stalled flag but never echoed.
@@ -50,7 +50,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
   }
 
   try {
-    const latest = await latestRuns();
+    const latest = await withDbTimeout(() => latestRuns(), { label: "status-runs" });
     const byJob = new Map(latest.map((r) => [r.job, r]));
     const jobs = JOB_REGISTRY.map((info) => {
       const last = byJob.get(info.job);

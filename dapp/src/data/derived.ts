@@ -19,10 +19,11 @@
  * rather than hashing the flight id into a plausible-looking percentage.
  */
 
-import { useMemo } from "react"
+import { useCallback, useMemo } from "react"
 import { useQuery } from "@tanstack/react-query"
 import { useActiveFlights, useFlightDataBatch } from "../hooks/useContracts"
 import { DEMO_ROUTES, FLEET_ROUTES } from "../config/routes"
+import { apiFetch, isApiTimeout } from "../util/apiFetch"
 
 /* ── deterministic hashing ─────────────────────────────────────────── */
 
@@ -147,18 +148,33 @@ interface VaultHistoryRow {
 }
 
 /**
- * REAL vault time series (hourly buckets, 14 days) from the
- * vault_history mirror via the public status API. Empty until the
- * queue_maintainer cron has appended history — callers fall back to the
- * illustrative series and label it.
+ * REAL vault time series (hourly buckets up to 30 days, daily beyond) from
+ * the vault_history mirror via the public status API.
+ *
+ * Three outcomes, kept apart on purpose:
+ *   - rows            → recorded history
+ *   - `[]`            → the mirror answered and has nothing yet (a fresh
+ *                       deployment); callers may show the labelled
+ *                       illustrative series
+ *   - a thrown error  → the history could not be READ: the request timed
+ *                       out, failed, or the API answered `db_available:
+ *                       false`. Callers must say so, never draw a stand-in.
+ *
+ * The degraded answer is thrown rather than returned because it is a 200
+ * with `rows: []`: returned, it would sit in this cache as "no history" for
+ * the whole `staleTime`, long after the database is back.
  */
 function useVaultHistoryRows(hours = 336) {
 	return useQuery({
 		queryKey: ["derived", "vaultHistory", hours],
 		queryFn: async (): Promise<VaultHistoryRow[]> => {
-			const res = await fetch(`/api/status/vault-history?hours=${hours}`)
+			const res = await apiFetch(`/api/status/vault-history?hours=${hours}`)
 			if (!res.ok) throw new Error(`HTTP ${res.status}`)
-			const body = (await res.json()) as { rows?: VaultHistoryRow[] }
+			const body = (await res.json()) as {
+				rows?: VaultHistoryRow[]
+				db_available?: boolean
+			}
+			if (body.db_available === false) throw new Error("vault history unavailable")
 			return body.rows ?? []
 		},
 		// the series gains at most one point per HOUR (hourly buckets), so
@@ -166,7 +182,11 @@ function useVaultHistoryRows(hours = 336) {
 		// cache alive across navigation away from the House page
 		staleTime: 1_800_000,
 		gcTime: 3_600_000,
-		retry: 1,
+		// One retry for a fast failure (a blip). None after a timeout: a
+		// backend that just sat out the whole deadline rarely answers the
+		// very next second, and the retry would only double how long the
+		// page shows "loading" before it can say what is wrong.
+		retry: (failures, err) => failures < 1 && !isApiTimeout(err),
 	})
 }
 
@@ -213,7 +233,20 @@ export interface SharePriceSeries {
 	illustrative: boolean
 }
 
+/**
+ * Where the chart's history stands:
+ *   - "loading"      first read still in flight, nothing to draw yet
+ *   - "ready"        `data` is set (recorded, or the labelled illustrative
+ *                    series for a mirror that has no rows yet)
+ *   - "unavailable"  the history could not be read — `data` is undefined
+ *                    and the caller should offer `retry`
+ */
+export type SharePriceStatus = "loading" | "ready" | "unavailable"
+
 const SHARE_PRICE_SCALE = 10_000_000 // USDC 7-decimals
+
+/** Longest window the chart offers — and the one window it ever fetches. */
+const SHARE_PRICE_MAX_DAYS = 30
 
 /**
  * Share-price series for the chart, from the `vault_history` mirror.
@@ -230,37 +263,59 @@ const SHARE_PRICE_SCALE = 10_000_000 // USDC 7-decimals
  * daily, and is retained indefinitely. Live SPOT values (TVL, free, locked)
  * still read the chain — that is current truth, not analytics.
  *
- * Falls back to a short synthesized series flagged `illustrative: true`, so
- * a deployment with no recorded history yet still renders something the UI
- * labels honestly.
+ * ONE request serves every window: the 30-day series is fetched once and
+ * `days` only slices it. A window per request meant every range button was
+ * a fresh, uncached round trip to the database — instant when it was
+ * healthy, and a chart that never came back when it was not. Sliced
+ * client-side, changing the range cannot wait on, or fail because of, the
+ * backend at all.
+ *
+ * A mirror that answers with fewer than two rows in the window gets a short
+ * synthesized series flagged `illustrative: true`, so a deployment with no
+ * recorded history yet still renders something the UI labels honestly. A
+ * mirror that cannot be READ gets no stand-in — see `SharePriceStatus`.
  */
 export function useSharePriceSeries(days = 14): {
 	data: SharePriceSeries | undefined
+	status: SharePriceStatus
+	/** Re-read the history; for the "unavailable" state. A retry with no
+	 *  series in hand goes back through "loading". */
+	retry: () => void
 } {
-	const history = useVaultHistoryRows(days * 24)
+	const history = useVaultHistoryRows(SHARE_PRICE_MAX_DAYS * 24)
+	const windowDays = Math.min(days, SHARE_PRICE_MAX_DAYS)
+	const rows = history.data
 	const data = useMemo<SharePriceSeries | undefined>(() => {
-		if (history.isPending) return undefined
-		const points: SharePricePoint[] = (history.data ?? [])
+		if (rows === undefined) return undefined
+		const since = Date.now() / 86_400_000 - windowDays
+		const points: SharePricePoint[] = rows
 			.map((r) => ({
 				// FRACTIONAL epoch-day: the mirror is hourly, so a whole-day
 				// index would collapse 24 samples onto one x position.
 				day: Date.parse(r.ts) / 86_400_000,
 				price: Number(r.share_price) / SHARE_PRICE_SCALE,
 			}))
-			.filter((p) => Number.isFinite(p.day) && p.price > 0)
+			.filter((p) => Number.isFinite(p.day) && p.price > 0 && p.day >= since)
 		if (points.length >= 2) return { points, illustrative: false }
 
 		// No recorded history — synthesize a short gently-rising series so the
 		// chart is never empty. Flagged illustrative; UI must label it.
 		const today = Math.floor(Date.now() / 1000 / 86_400)
 		const rng = seededRng(hashStr("sharePrice"))
-		const synth: SharePricePoint[] = Array.from({ length: days }, (_, i) => ({
-			day: today - (days - 1 - i),
+		const synth: SharePricePoint[] = Array.from({ length: windowDays }, (_, i) => ({
+			day: today - (windowDays - 1 - i),
 			price: Math.round((1 + i * 0.004 + (rng() - 0.5) * 0.003) * 1e4) / 1e4,
 		}))
 		return { points: synth, illustrative: true }
-	}, [history.data, history.isPending, days])
-	return { data }
+	}, [rows, windowDays])
+
+	const { refetch } = history
+	const retry = useCallback(() => void refetch(), [refetch])
+	// Data in hand outranks a failed background refresh: the last good
+	// series stays up rather than being swapped for an error.
+	const status: SharePriceStatus =
+		rows !== undefined ? "ready" : history.isPending ? "loading" : "unavailable"
+	return { data, status, retry }
 }
 
 /* ── airport coordinates (REAL data — used by the globe in wave 2) ──── */

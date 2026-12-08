@@ -260,6 +260,9 @@ const fun = {
 		realizedYield: (period: string, days: number, apr: string, apy: string) =>
 			`REALIZED ${period}% OVER ${days}D ≈ ${apr}% APR · ${apy}% APY`,
 		illustrative: "ILLUSTRATIVE",
+		sharePriceLoading: "LOADING PRICE HISTORY…",
+		sharePriceUnavailable:
+			"PRICE HISTORY ISN'T LOADING RIGHT NOW. DEPOSITS, CASH-OUTS AND LIVE POOL BALANCES RUN ON-CHAIN AND ARE UNAFFECTED.",
 		statsUnavailable:
 			"SOME POOL NUMBERS DIDN'T LOAD — RETRYING AUTOMATICALLY.",
 		sparkTvl: "TVL TREND",
@@ -874,6 +877,9 @@ const serious: Copy = {
 		realizedYield: (period: string, days: number, apr: string, apy: string) =>
 			`Realized ${period}% over ${days} day${days === 1 ? "" : "s"} ≈ ${apr}% APR · ${apy}% APY`,
 		illustrative: "Illustrative",
+		sharePriceLoading: "Loading price history…",
+		sharePriceUnavailable:
+			"Price history is temporarily unavailable. Deposits, withdrawals and live pool balances run on-chain and are unaffected.",
 		statsUnavailable:
 			"Some pool numbers didn't load — retrying automatically.",
 		sparkTvl: "TVL trend",

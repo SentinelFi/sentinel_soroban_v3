@@ -1,5 +1,5 @@
 import type { VercelRequest, VercelResponse } from "@vercel/node";
-import { getDb } from "./_lib/governance/db.js";
+import { getDb, withDbTimeout } from "./_lib/governance/db.js";
 import { allowRequest, clientIp } from "./_lib/rate_limit.js";
 
 /**
@@ -66,11 +66,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse): 
     const sql = getDb();
     const flightIds = [...new Set(items.map((i) => i.flight_id))];
     const dates = [...new Set(items.map((i) => String(i.date)))];
-    const rows = (await sql`
+    const rows = (await withDbTimeout(() => sql`
       select flight_id, date_unix, scheduled_out_unix, scheduled_in_unix
       from flight_schedules
       where flight_id = any(${flightIds}) and date_unix = any(${dates}::bigint[])
-    `) as unknown as Array<{
+    `)) as unknown as Array<{
       flight_id: string;
       date_unix: string;
       scheduled_out_unix: string | null;

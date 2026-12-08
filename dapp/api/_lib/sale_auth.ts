@@ -5,7 +5,7 @@ import { parseFlightStatus } from "./status.js";
 import { loadRoutesConfig } from "./routes_config.js";
 import { saveFlightSchedule } from "./flight_schedules.js";
 import { guardRoute, type GuardRoute } from "./route_guard.js";
-import { getDb } from "./governance/db.js";
+import { getDb, withDbTimeout } from "./governance/db.js";
 import { FlightStatus, type Config, type FetcherAction } from "./types.js";
 
 /**
@@ -82,7 +82,9 @@ async function findSellableRoute(flightId: string): Promise<SellableRoute | null
   if (process.env.GOVERNANCE_DB_URL) {
     try {
       const sql = getDb();
-      const all = (await sql`select flight_id, origin, dest, status from routes`) as unknown as Array<{
+      const all = (await withDbTimeout(() => sql`select flight_id, origin, dest, status from routes`, {
+        label: "sale-auth-routes",
+      })) as unknown as Array<{
         flight_id: string;
         origin: string;
         dest: string;

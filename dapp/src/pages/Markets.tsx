@@ -43,6 +43,7 @@ import {
 import { useTheme } from "../providers/ThemeProvider"
 import { useCopy } from "../copy"
 import { useCountUp } from "../hooks/useCountUp"
+import { apiFetch } from "../util/apiFetch"
 
 /** Midnight-UTC-aligned unix timestamp (u64) for a YYYY-MM-DD date string. */
 function dateStrToMidnightUtc(dateStr: string): bigint {
@@ -369,7 +370,7 @@ function usePublicStats() {
 	return useQuery({
 		queryKey: ["status", "stats"],
 		queryFn: async () => {
-			const res = await fetch("/api/status/stats")
+			const res = await apiFetch("/api/status/stats")
 			if (!res.ok) throw new Error(`HTTP ${res.status}`)
 			return (await res.json()) as PublicStats
 		},
