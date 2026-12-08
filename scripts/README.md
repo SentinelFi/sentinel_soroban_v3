@@ -35,6 +35,20 @@ Monthly repricing: the advisory `reprice` cron (1st of the month) stages
 a seasonal proposal in the `pricing_runs` DB table; applying it is this
 same pipeline — steps 2–3 with `--apply-terms`, no discovery needed.
 
+## Emergency pause (all five contracts)
+
+Not in this folder — it lives in the dapp package, where its dependencies are:
+
+```sh
+cd dapp
+npm run pause:status
+npm run pause:all   -- --source <owner-identity> --network <TESTNET|PUBLIC> --yes
+npm run unpause:all -- --source <owner-identity> --network <TESTNET|PUBLIC> --yes
+```
+
+Without `--yes` it prints the plan and sends nothing. When and how to use it:
+`spec/incident_runbook.md`.
+
 ## Route revival (guard-paused routes)
 
 `revive_routes.ts` — the manual companion to the hourly `revive` cron.

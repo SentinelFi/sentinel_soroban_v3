@@ -3437,7 +3437,7 @@ const PAUSABLE_CONTRACTS: Array<{
 		key: "controller",
 		label: "Controller",
 		client: controllerClient as unknown as PausableClient,
-		note: "halts every purchase and settlement entry point",
+		note: "halts every purchase and settlement entry point — pause this FIRST, unpause it LAST",
 	},
 	{
 		key: "risk_vault",
@@ -3449,19 +3449,19 @@ const PAUSABLE_CONTRACTS: Array<{
 		key: "flight_pool_manager",
 		label: "Flight Pool Manager",
 		client: flightPoolManagerClient as unknown as PausableClient,
-		note: "halts claims and premium flows",
+		note: "halts premium flows and settlement payouts (claims on settled policies stay open)",
 	},
 	{
 		key: "oracle_aggregator",
 		label: "Oracle Aggregator",
 		client: oracleClient as unknown as PausableClient,
-		note: "halts flight reports (close_sale stays pause-exempt)",
+		note: "CAUTION: pause the Controller first — halts flight reports incl. cancellations, while open sale windows keep selling",
 	},
 	{
 		key: "governance_module",
 		label: "Governance Module",
 		client: governanceClient as unknown as PausableClient,
-		note: "CAUTION: also blocks disable/remove route while paused — routes keep selling",
+		note: "CAUTION: pause the Controller first — also blocks disable/remove route while paused, so routes keep selling",
 	},
 ]
 

@@ -141,6 +141,9 @@ jobs:
       - name: Network config — fail-closed rules + loaders
         run: npm run test:config
 
+      - name: Pause-plan rules
+        run: npm run test:ops
+
       - name: Network config — vite refuses an incomplete mainnet build
         run: |
           if PUBLIC_STELLAR_NETWORK=PUBLIC npx vite build > /tmp/mainnet-build.log 2>&1; then
