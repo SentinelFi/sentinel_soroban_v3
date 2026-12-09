@@ -1,5 +1,6 @@
 import { stellarNetwork } from "../contracts/util"
 import { CONTRACT_IDS } from "../contracts/ids"
+import { USDC_CLASSIC_ASSET } from "../contracts/asset"
 import { explorerContractUrl } from "../lib/explorer"
 import { REPO_URL } from "../config/links"
 
@@ -23,7 +24,14 @@ const CONTRACTS: { label: string; address: string }[] = [
 	{ label: "Flight Pool Manager", address: CONTRACT_IDS.flightPoolManager },
 	{ label: "Oracle Aggregator", address: CONTRACT_IDS.oracleAggregator },
 	{ label: "Governance Module", address: CONTRACT_IDS.governanceModule },
-	{ label: "Mock USDC", address: CONTRACT_IDS.mockUsdc },
+	// A classic asset (real USDC) is named as what it is; only the testnet
+	// faucet token is "mock".
+	{
+		label: USDC_CLASSIC_ASSET
+			? `${USDC_CLASSIC_ASSET.getCode()} (asset contract)`
+			: "Mock USDC",
+		address: CONTRACT_IDS.mockUsdc,
+	},
 ]
 
 export default function Information() {
@@ -103,6 +111,23 @@ export default function Information() {
 							</a>
 						</div>
 					))}
+					{USDC_CLASSIC_ASSET && (
+						<div className="border-t border-line/60 py-2.5">
+							<p className="label-px">
+								{USDC_CLASSIC_ASSET.getCode()} issuer
+							</p>
+							<p
+								className="mt-1 font-body text-fine break-all text-dim"
+								data-testid="info-asset-issuer"
+							>
+								{USDC_CLASSIC_ASSET.getIssuer()}
+							</p>
+							<p className="mt-1 font-body text-fine text-mute">
+								Your wallet needs a trustline to this issuer to hold{" "}
+								{USDC_CLASSIC_ASSET.getCode()}.
+							</p>
+						</div>
+					)}
 				</div>
 			</section>
 		</div>

@@ -14,7 +14,7 @@
  */
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
-import { Keypair, StrKey, xdr } from "@stellar/stellar-sdk";
+import { Asset, Keypair, StrKey, xdr } from "@stellar/stellar-sdk";
 import { loadConfig, loadPublicConfig } from "../../api/_lib/config";
 import { loadGovConfig } from "../../api/_lib/governance/config";
 import { exposureContractIds } from "../../api/_lib/governance/exposure_collector";
@@ -299,8 +299,12 @@ function testLoaders(): void {
 function testFrontendBuildRules(): void {
   console.log("\n── frontend build rules (vite.config.ts) ────────────────");
   const testnetContractIds: string[] = Object.values(TESTNET_CONTRACT_IDS);
-  const local = { deployed: false, testnetContractIds };
-  const deployed = { deployed: true, testnetContractIds };
+  const sacIdOf = (code: string, issuer: string, passphrase: string) => new Asset(code, issuer).contractId(passphrase);
+  const local = { deployed: false, testnetContractIds, sacIdOf };
+  const deployed = { deployed: true, testnetContractIds, sacIdOf };
+  // A mainnet build settles in a classic asset: it names the issuer, and the
+  // asset contract address is the one derived from it (tests/trustline).
+  const usdcIssuer = Keypair.random().publicKey();
 
   const TESTNET_BUILD: Env = {
     PUBLIC_STELLAR_NETWORK: "TESTNET",
@@ -316,7 +320,8 @@ function testFrontendBuildRules(): void {
     PUBLIC_RISK_VAULT_ID: freshContractId(),
     PUBLIC_GOVERNANCE_ID: freshContractId(),
     PUBLIC_FLIGHT_POOL_MANAGER_ID: freshContractId(),
-    PUBLIC_MOCK_USDC_ID: freshContractId(),
+    PUBLIC_MOCK_USDC_ID: sacIdOf("USDC", usdcIssuer, CANONICAL_PASSPHRASE.PUBLIC),
+    PUBLIC_USDC_ISSUER: usdcIssuer,
   };
   const ID_VARS = Object.keys(MAINNET_BUILD).filter((k) => k.endsWith("_ID"));
 

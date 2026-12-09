@@ -11,6 +11,9 @@ import {
 import { useWallet } from "../hooks/useWallet"
 import { useFlightSchedules } from "../hooks/useFlightSchedules"
 import { stagedSigner, useTxFlow } from "../hooks/useTxFlow"
+import { useTrustline } from "../hooks/useTrustline"
+import { trustlineBlock } from "../lib/trustline"
+import { TrustlinePointer } from "../components/TrustlineNotice"
 import { cn, txHashOf } from "../lib/utils"
 import { formatDate, localDate, localHm } from "../lib/format"
 import {
@@ -234,10 +237,14 @@ export default function Policies() {
 	const claimFlow = useTxFlow({
 		invalidateKeys: [["pool"], ["usdc"]],
 		errorFallback: "Claim failed",
+		needsUsdc: true,
 		notifyError: true,
 		resetDelayMs: 2000,
 		onSettled: () => setClaimingId(null),
 	})
+	// Real USDC only: a claim pays INTO the wallet, which needs a trustline
+	// with room for the payoff.
+	const { status: trustline } = useTrustline(address)
 
 	const {
 		data: flights,
@@ -462,8 +469,16 @@ export default function Policies() {
 				message: t.notify.claimed(policy.flightId),
 				txHash: txHashOf(sent),
 			}
-		})
+		}, { receives: policy.payoff })
 	}
+	// One explanation for the whole section, sized to the largest payoff.
+	const largestPayoff = wonPolicies.reduce<bigint | undefined>(
+		(max, p) =>
+			p.payoff !== undefined && (max === undefined || p.payoff > max)
+				? p.payoff
+				: max,
+		undefined,
+	)
 
 	return (
 		<div
@@ -575,6 +590,7 @@ export default function Policies() {
 					<p className={`mb-3 font-body ${serious ? "text-body" : "text-meta"} text-mute`}>
 						{t.policies.claimSub}
 					</p>
+					<TrustlinePointer receives={largestPayoff} className="mb-3" />
 					<div className="grid gap-4 sm:grid-cols-2">
 						{wonPolicies.map((policy) => (
 							<div
@@ -631,7 +647,11 @@ export default function Policies() {
 									type="button"
 									data-testid="policy-claim"
 									onClick={() => handleClaim(policy)}
-									disabled={claimingId !== null || networkMismatch}
+									disabled={
+										claimingId !== null ||
+										networkMismatch ||
+										trustlineBlock(trustline, policy.payoff) !== null
+									}
 									className={cn(
 										"btn-px btn-win mt-4 w-full",
 										claimingId === null && "claim-btn-pulse",

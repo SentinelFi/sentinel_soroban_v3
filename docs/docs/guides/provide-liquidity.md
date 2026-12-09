@@ -13,6 +13,10 @@ Underwriter capital backs all outstanding policies. Premiums from on-time flight
 
 All entry and exit is **two-phase**: you commit value now, and it is priced after a short delay. This is deliberate — it means nobody (including you) can enter or exit based on a flight outcome that is already publicly known but not yet recorded on-chain.
 
+:::note USDC trustline (mainnet)
+On mainnet your account needs a USDC trustline before it can deposit, and it must still have one when you collect a withdrawal or cancel a deposit, because both pay USDC back to you. Removing the trustline while you have a deposit or withdrawal in progress leaves that USDC uncollectable until you add it again. See [Buy Insurance](./buy-insurance.md#prerequisites).
+:::
+
 ## Depositing
 
 Call `request_deposit` on the Risk Vault with the USDC amount. Your USDC transfers into the vault immediately (escrowed), and after the pricing delay (6 hours) the keeper's next maintenance pass mints your **RVS** shares at the share price current at that moment:

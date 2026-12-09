@@ -4,6 +4,8 @@ import { BookOpen, Bot, Info, Settings as SettingsIcon, Trophy } from "lucide-re
 import { useWallet } from "../hooks/useWallet"
 import { useNotification } from "../hooks/useNotification"
 import { formatUsdc, mockUsdcClient, useUsdcBalance } from "../hooks/useContracts"
+import { TrustlineBanner } from "./TrustlineNotice"
+import { USDC_CLASSIC_ASSET } from "../contracts/asset"
 import { stagedSigner, useTxFlow } from "../hooks/useTxFlow"
 import { connectWallet, disconnectWallet } from "../util/wallet"
 import { stellarNetwork } from "../contracts/util"
@@ -347,8 +349,9 @@ function CoinChip() {
 			</span>
 			<span className="label-px">USDC</span>
 			{/* faucet is a test-token affordance — never rendered against
-			    a mainnet deployment (mock USDC does not exist there) */}
-			{stellarNetwork !== "PUBLIC" && (
+			    a mainnet deployment (mock USDC does not exist there), nor
+			    against any classic asset, which has no faucet to call */}
+			{stellarNetwork !== "PUBLIC" && !USDC_CLASSIC_ASSET && (
 				<button
 					type="button"
 					data-testid="topbar-mint"
@@ -456,6 +459,10 @@ export function TopBar() {
 				))}
 				<TrophyNavLink compact />
 			</nav>
+
+			{/* inside the sticky header on purpose: a wallet that cannot be
+			    paid is the one thing that must stay in view while scrolling */}
+			<TrustlineBanner />
 		</header>
 	)
 }

@@ -71,6 +71,22 @@ export const FRONTEND_CONTRACT_VARS = [
   "PUBLIC_MOCK_USDC_ID",
 ] as const;
 
+/** The variable holding the settlement asset's contract address. */
+export const ASSET_CONTRACT_VAR = "PUBLIC_MOCK_USDC_ID";
+
+/**
+ * The settlement asset's classic issuer, and its asset code (default USDC).
+ *
+ * Set the issuer exactly when the asset is a classic Stellar asset reached
+ * through its Stellar Asset Contract — real USDC. Wallets then need a
+ * trustline to hold it, and the app checks for one and offers to add it.
+ * Leave it unset for a contract-only token (the testnet faucet token),
+ * which needs none.
+ */
+export const ASSET_ISSUER_VAR = "PUBLIC_USDC_ISSUER";
+export const ASSET_CODE_VAR = "PUBLIC_USDC_CODE";
+export const DEFAULT_ASSET_CODE = "USDC";
+
 const NETWORK_NAMES = ["PUBLIC", "TESTNET", "FUTURENET", "LOCAL"] as const;
 
 /** `PUBLIC_STELLAR_NETWORK` as a known network, or null. */
@@ -95,6 +111,75 @@ const CONTRACT_ID_SHAPE = /^C[A-Z2-7]{55}$/;
 
 export function looksLikeContractId(value: string): boolean {
   return CONTRACT_ID_SHAPE.test(value);
+}
+
+/** Account StrKey shape (an asset issuer is an account). */
+const ACCOUNT_ID_SHAPE = /^G[A-Z2-7]{55}$/;
+
+/** Classic asset codes: 1–12 alphanumeric characters. */
+const ASSET_CODE_SHAPE = /^[A-Za-z0-9]{1,12}$/;
+
+/**
+ * Derives a classic asset's Stellar Asset Contract address. Injected by
+ * the caller (this file has no imports); a build that cannot supply one
+ * skips only the address comparison.
+ */
+export type SacIdOf = (code: string, issuer: string, passphrase: string) => string;
+
+/**
+ * Everything wrong with the settlement-asset settings.
+ *
+ * Getting this wrong fails late and badly: with no issuer named, the app
+ * believes the asset needs no trustline, shows no warning, and the first
+ * user to win a payout cannot receive it. So a PUBLIC build must name the
+ * issuer, and wherever an issuer is named it has to be the one the asset
+ * contract address actually belongs to — the address is derived from
+ * (code, issuer, network), so the two cannot both be right and disagree.
+ */
+export function assetProblems(
+  env: Env,
+  network: DeclaredNetwork | null,
+  sacIdOf?: SacIdOf,
+): string[] {
+  const issuer = env[ASSET_ISSUER_VAR];
+  const code = env[ASSET_CODE_VAR];
+  if (!issuer) {
+    const problems: string[] = [];
+    if (network === "PUBLIC") {
+      problems.push(
+        `${ASSET_ISSUER_VAR} is not set — a PUBLIC build must name the settlement asset's issuer, ` +
+          "or the app cannot tell users they need a trustline to be paid",
+      );
+    }
+    if (code) problems.push(`${ASSET_CODE_VAR} is set but ${ASSET_ISSUER_VAR} is not`);
+    return problems;
+  }
+  if (!ACCOUNT_ID_SHAPE.test(issuer)) return [`${ASSET_ISSUER_VAR} is not an account address`];
+  if (code && !ASSET_CODE_SHAPE.test(code)) return [`${ASSET_CODE_VAR} is not a valid asset code`];
+
+  const contractId = env[ASSET_CONTRACT_VAR];
+  if (!contractId) {
+    // On PUBLIC the missing address is already reported with the others.
+    // Off mainnet the bundle would fall back to the testnet faucet token,
+    // which is not this issuer's asset — the pair can never be consistent.
+    return network === "PUBLIC"
+      ? []
+      : [`${ASSET_ISSUER_VAR} is set but ${ASSET_CONTRACT_VAR} is not — set both, or neither`];
+  }
+  const passphrase = env.PUBLIC_STELLAR_NETWORK_PASSPHRASE;
+  if (!sacIdOf || !passphrase || !looksLikeContractId(contractId)) return [];
+  let derived: string;
+  try {
+    derived = sacIdOf(code || DEFAULT_ASSET_CODE, issuer, passphrase);
+  } catch {
+    return [`${ASSET_ISSUER_VAR} is not a valid account address`];
+  }
+  return derived === contractId
+    ? []
+    : [
+        `${ASSET_CONTRACT_VAR} is not the asset contract of ${ASSET_CODE_VAR}:${ASSET_ISSUER_VAR} on this network — ` +
+          "the issuer and the contract address describe different assets",
+      ];
 }
 
 const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
@@ -218,10 +303,13 @@ export function serverNetworkProblems(env: Env): string[] {
  *
  * `testnetContractIds`: the testnet addresses the bundle falls back to on
  * non-PUBLIC builds. A PUBLIC build must not name any of them.
+ *
+ * `sacIdOf`: derives a classic asset's contract address, so the asset's
+ * issuer and contract address can be checked against each other.
  */
 export function frontendBuildProblems(
   env: Env,
-  opts: { deployed: boolean; testnetContractIds: readonly string[] },
+  opts: { deployed: boolean; testnetContractIds: readonly string[]; sacIdOf?: SacIdOf },
 ): string[] {
   if (!env[NETWORK_VAR]) {
     return opts.deployed
@@ -237,6 +325,7 @@ export function frontendBuildProblems(
     // Off mainnet the bundle carries testnet addresses to fall back on; on
     // mainnet there is nothing to fall back to, so every one is required.
     ...contractIdProblems(FRONTEND_CONTRACT_VARS, env, network === "PUBLIC"),
+    ...assetProblems(env, network, opts.sacIdOf),
   );
   if (network === "PUBLIC") {
     for (const name of FRONTEND_CONTRACT_VARS) {

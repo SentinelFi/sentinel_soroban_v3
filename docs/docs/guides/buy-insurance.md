@@ -11,6 +11,7 @@ This guide describes the traveler flow.
 
 - A funded Stellar account (testnet accounts can be funded with [Friendbot](https://developers.stellar.org/docs/build/guides/basics/create-account)).
 - USDC to pay the premium. On testnet, Mock USDC has a permissionless `faucet` function that mints 10,000 USDC per call.
+- On mainnet, a **USDC trustline**. USDC there is a classic Stellar asset, and an account can only hold a classic asset after opting in to it; the opt-in is called a trustline and sets aside 0.5 XLM of the account's balance for as long as it exists. Without one you cannot pay a premium, and a payout cannot be sent to you. The app detects a missing trustline when you connect and offers to add it in one signature; most wallets can also add it themselves ("add asset" → USDC). Keep a few XLM in the account for this reserve and for fees. The testnet token needs no trustline.
 - The flight you want to insure must be on a whitelisted route, and the purchase must happen before the minimum lead time (1 hour on testnet) ahead of departure.
 - The flight's sale window must be open: the oracle periodically attests that each sellable flight instance is scheduled and not cancelled, and purchases without a live attestation are rejected. Check `is_sale_open(flight_id, date)` on the Oracle Aggregator (frontends do this for you). A closed window usually means the flight is cancelled, too far out for the schedule provider to verify, or awaiting the next attestation pass.
 

@@ -4,7 +4,11 @@ import { txHashOf } from "../lib/utils"
 import { humanizeTxError } from "../lib/errors"
 import { useNotification } from "./useNotification"
 import { useWallet } from "./useWallet"
+import { useTrustline } from "./useTrustline"
 import { stellarNetwork } from "../contracts/util"
+import { useCopy } from "../copy"
+import { formatUsdc } from "../lib/format"
+import { trustlineBlock } from "../lib/trustline"
 import type { TxState } from "../types"
 
 /**
@@ -50,6 +54,8 @@ export function stagedSigner<A extends unknown[], R>(
  *   })
  *
  * - re-entry is guarded (run() is a no-op unless idle)
+ * - flows that move USDC (`needsUsdc`) are refused up front while the
+ *   wallet cannot hold it — see the trustline guard in run()
  * - success: toast (with explorer link when the callback returns a
  *   txHash), invalidate the given query-key prefixes, hold "success"
  *   for resetDelayMs, then reset and call onSettled (slip close, etc.)
@@ -62,6 +68,12 @@ interface TxFlowOptions {
 	invalidateKeys?: ReadonlyArray<readonly string[]>
 	/** Fallback message when a caught error has no usable message. */
 	errorFallback?: string
+	/**
+	 * This flow pays USDC out of, or into, the connected wallet. It is
+	 * refused before any wallet popup while the wallet has no usable USDC
+	 * trustline. Always a no-op for a contract-only token (testnet).
+	 */
+	needsUsdc?: boolean
 	/** Also toast the error (sticky), not just show it in the stepper. */
 	notifyError?: boolean
 	/** How long "success" is displayed before resetting (default 1500). */
@@ -70,6 +82,15 @@ interface TxFlowOptions {
 	errorResetDelayMs?: number
 	/** Runs when the flow leaves "success"/"error" back to idle. */
 	onSettled?: (outcome: "success" | "error") => void
+}
+
+/** Per-call facts the guards in run() need. */
+export interface TxRunOptions {
+	/**
+	 * USDC this call pays INTO the wallet (a claim's payoff, a collect), in
+	 * base units — checked against the room left under the trustline limit.
+	 */
+	receives?: bigint
 }
 
 export interface TxFlowResult {
@@ -83,6 +104,7 @@ export function useTxFlow(options: TxFlowOptions = {}) {
 	const {
 		invalidateKeys = [],
 		errorFallback,
+		needsUsdc = false,
 		notifyError = false,
 		resetDelayMs = 1500,
 		errorResetDelayMs = 3000,
@@ -99,17 +121,26 @@ export function useTxFlow(options: TxFlowOptions = {}) {
 	// network than the one this app builds transactions for. Wallets
 	// that never report a network (anything beyond Freighter/HOT) can't
 	// trip that check, so their failures get a network hint appended.
-	const { networkMismatch, networkPassphrase } = useWallet()
+	const { address, networkMismatch, networkPassphrase } = useWallet()
 	const networkMismatchRef = useRef(networkMismatch)
 	networkMismatchRef.current = networkMismatch
 	const networkUnverifiedRef = useRef(!networkPassphrase)
 	networkUnverifiedRef.current = !networkPassphrase
+	// Same idea for USDC: a wallet with no trustline cannot be paid, and the
+	// contract's own refusal names no cause a user can act on.
+	const t = useCopy()
+	const { status: trustline } = useTrustline(address)
+	const trustlineRef = useRef(trustline)
+	trustlineRef.current = trustline
+	const copyRef = useRef(t)
+	copyRef.current = t
 
 	// Options are captured in a ref so run() stays referentially stable
 	// even when callers pass inline arrays/handlers.
 	const optsRef = useRef({
 		invalidateKeys,
 		errorFallback,
+		needsUsdc,
 		notifyError,
 		resetDelayMs,
 		errorResetDelayMs,
@@ -118,6 +149,7 @@ export function useTxFlow(options: TxFlowOptions = {}) {
 	optsRef.current = {
 		invalidateKeys,
 		errorFallback,
+		needsUsdc,
 		notifyError,
 		resetDelayMs,
 		errorResetDelayMs,
@@ -134,17 +166,37 @@ export function useTxFlow(options: TxFlowOptions = {}) {
 	const run = useCallback(
 		async (
 			fn: (step: (s: TxState) => void) => Promise<TxFlowResult | void>,
+			runOpts: TxRunOptions = {},
 		): Promise<boolean> => {
 			if (stateRef.current !== "idle") return false
-			if (networkMismatchRef.current) {
-				const message = `Your wallet is on a different network than this app (${stellarNetwork}). Switch networks before signing.`
+			// Refused before the callback runs: nothing was built or signed.
+			const refuse = (message: string) => {
 				setError(message)
 				transition("error")
 				addNotification(message, "error")
 				timerRef.current = setTimeout(() => {
 					transition("idle")
+					optsRef.current.onSettled?.("error")
 				}, optsRef.current.errorResetDelayMs)
 				return false
+			}
+			if (networkMismatchRef.current) {
+				return refuse(
+					`Your wallet is on a different network than this app (${stellarNetwork}). Switch networks before signing.`,
+				)
+			}
+			if (optsRef.current.needsUsdc) {
+				const block = trustlineBlock(trustlineRef.current, runOpts.receives)
+				if (block) {
+					return refuse(
+						copyRef.current.trustline.blocked(
+							block,
+							runOpts.receives !== undefined
+								? formatUsdc(runOpts.receives)
+								: "",
+						),
+					)
+				}
 			}
 			setError(null)
 			try {

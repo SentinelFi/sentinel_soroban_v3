@@ -10,8 +10,9 @@
  * Codes are namespaced by contract in the Rust source (3xx controller,
  * 4xx flight pool manager, 5xx governance, 6xx oracle, 7xx risk vault) —
  * plus 1xx from the OpenZeppelin token layer (`FungibleTokenError` in
- * stellar-tokens, which the USDC contract is built on) — so one flat map
- * is unambiguous. Anything absent falls through to a generic message that
+ * stellar-tokens, which the testnet token is built on), and 1–13 from the
+ * Stellar Asset Contract that real USDC lives behind — so one flat map is
+ * unambiguous. Anything absent falls through to a generic message that
  * still shows the number.
  */
 
@@ -25,6 +26,23 @@ export interface ContractErrorInfo {
 }
 
 export const CONTRACT_ERRORS: Record<number, ContractErrorInfo> = {
+	// ── Stellar Asset Contract (1–13 — real USDC transfers) ─────────────
+	// The app checks the wallet's trustline before signing, so these are
+	// the fallback for when that check could not run.
+	10: {
+		message:
+			"The USDC transfer was refused: either the paying balance is too low, or it would take the receiving wallet past its USDC limit.",
+		action: "Check your USDC balance and the limit on the USDC asset in your wallet.",
+	},
+	11: {
+		message: "The USDC issuer has not authorized this wallet's USDC, or has frozen it.",
+		action: "Nothing in this app can change that.",
+	},
+	13: {
+		message: "The receiving wallet can't hold USDC yet.",
+		action: "Add the USDC asset to your wallet (a trustline), then try again.",
+	},
+
 	// ── Token layer (1xx — OZ FungibleTokenError, USDC transfers) ───────
 	100: {
 		message: "Your wallet doesn't hold enough USDC for this amount.",

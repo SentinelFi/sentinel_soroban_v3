@@ -9,6 +9,45 @@ import { useTheme } from "./providers/ThemeProvider"
  * Usage:  const t = useCopy();  t.nav.markets
  * For interpolated strings, values are functions: t.markets.insureBtn(10)
  */
+/**
+ * USDC-trustline wording shared by both themes. This is money plumbing, and
+ * the reader may never have met the word "trustline": it stays plain
+ * whichever voice the rest of the page is in. Only the headline and the
+ * button label follow the theme.
+ */
+const trustlineText = {
+	missingShort:
+		"One signature fixes it and sets aside 0.5 XLM, returned if you ever remove it. Until then you can't pay a premium and a payout can't reach you.",
+	missing:
+		"A Stellar wallet has to opt in to each asset before it can hold it (this is called a trustline). Until yours opts in to USDC, you can't pay a premium and a payout can't reach you. It takes one signature and sets aside 0.5 XLM, which the network returns if you ever remove it.",
+	needXlm: (short: string) =>
+		`This wallet needs about ${short} more XLM first: opening a USDC trustline sets aside 0.5 XLM as a network reserve, plus a small fee.`,
+	unfunded: (need: string) =>
+		`This wallet is not active on the network yet. Send it at least ${need} XLM, then add USDC here.`,
+	unauthorized:
+		"The USDC issuer has not authorized this wallet to hold USDC, or has frozen it. USDC cannot move in or out of this wallet until the issuer changes that. This app cannot.",
+	limit: (amount: string) =>
+		`Your wallet's USDC limit is too low to receive ${amount} USDC. Raise the limit on the USDC asset in your wallet, then try again.`,
+	added: "USDC added: your wallet can now hold it",
+	addFailed: "Could not add USDC to your wallet",
+	/** Why a signing flow was refused before any wallet popup. */
+	blocked: (
+		block: "unfunded" | "missing" | "unauthorized" | "limit",
+		amount: string,
+	): string => {
+		switch (block) {
+			case "missing":
+				return "Your wallet can't hold USDC yet. Add USDC to your wallet first."
+			case "unfunded":
+				return "This wallet is not active on the network yet. Fund it with XLM, then add USDC to it."
+			case "unauthorized":
+				return trustlineText.unauthorized
+			case "limit":
+				return trustlineText.limit(amount)
+		}
+	},
+}
+
 const fun = {
 	nav: {
 		markets: "PREDICT",
@@ -173,6 +212,15 @@ const fun = {
 		title: "NOT AVAILABLE IN YOUR REGION",
 		body: "This application is not offered in your country or region, so buying cover and underwriting are unavailable here. Nothing you already hold on-chain is affected: your wallet and the contracts remain yours to use directly.",
 		note: "Your location is estimated from your network address by our hosting provider and is not stored. If you are using a VPN or proxy, it may be placing you somewhere you are not.",
+	},
+	// Shown while the settlement asset is real USDC and the connected wallet
+	// has no usable trustline for it (never on testnet's faucet token).
+	trustline: {
+		...trustlineText,
+		title: "YOUR WALLET CAN'T HOLD USDC YET",
+		addCta: "ADD USDC TO WALLET",
+		pointer:
+			"Your wallet can't hold USDC yet. Use ADD USDC TO WALLET at the top of the page first.",
 	},
 	seatbelters: {
 		title: "SEATBELTERS",
@@ -798,6 +846,15 @@ const serious: Copy = {
 		title: "Not available in your region",
 		body: "This application is not offered in your country or region, so buying cover and underwriting are unavailable here. Nothing you already hold on-chain is affected: your wallet and the contracts remain yours to use directly.",
 		note: "Your location is estimated from your network address by our hosting provider and is not stored. If you are using a VPN or proxy, it may be placing you somewhere you are not.",
+	},
+	// Shown while the settlement asset is real USDC and the connected wallet
+	// has no usable trustline for it (never on testnet's faucet token).
+	trustline: {
+		...trustlineText,
+		title: "Your wallet can't hold USDC yet",
+		addCta: "Add USDC to wallet",
+		pointer:
+			"Your wallet can't hold USDC yet. Use \"Add USDC to wallet\" at the top of the page first.",
 	},
 	seatbelters: {
 		title: "Seatbelters",

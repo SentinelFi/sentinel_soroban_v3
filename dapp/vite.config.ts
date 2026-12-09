@@ -3,6 +3,7 @@ import react from "@vitejs/plugin-react"
 import { createLogger, defineConfig, loadEnv, type Plugin } from "vite"
 import { nodePolyfills } from "vite-plugin-node-polyfills"
 import wasm from "vite-plugin-wasm"
+import { Asset } from "@stellar/stellar-sdk"
 import { execSync } from "node:child_process"
 import pkg from "./package.json"
 import { frontendBuildProblems } from "./api/_lib/network_rules"
@@ -59,7 +60,9 @@ logger.error = (msg, options) => {
  * OTHER variables, each of which used to fall back silently. So a build
  * that declares a network must be complete and self-consistent for it:
  * passphrase and RPC present and matching, and on PUBLIC every contract
- * address set, none of them a testnet one. Rules: api/_lib/network_rules.ts.
+ * address set, none of them a testnet one, and the settlement asset's
+ * issuer named and matching its contract address.
+ * Rules: api/_lib/network_rules.ts.
  *
  * An undeclared network stays allowed for local work (the app's LOCAL
  * defaults) but not for a hosted build, where it would ship a site pointed
@@ -76,6 +79,8 @@ function assertNetworkConfig(): Plugin {
 			const problems = frontendBuildProblems(env, {
 				deployed: Boolean(process.env.VERCEL),
 				testnetContractIds: Object.values(TESTNET_CONTRACT_IDS),
+				sacIdOf: (code, issuer, passphrase) =>
+					new Asset(code, issuer).contractId(passphrase),
 			})
 			if (problems.length > 0) {
 				throw new Error(

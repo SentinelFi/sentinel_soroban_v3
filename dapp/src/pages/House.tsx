@@ -18,6 +18,9 @@ import {
 } from "../hooks/useContracts"
 import { useWallet } from "../hooks/useWallet"
 import { stagedSigner, useTxFlow } from "../hooks/useTxFlow"
+import { useTrustline } from "../hooks/useTrustline"
+import { trustlineBlock } from "../lib/trustline"
+import { TrustlinePointer } from "../components/TrustlineNotice"
 import { connectWallet } from "../util/wallet"
 import { txHashOf } from "../lib/utils"
 import { humanizeTxError } from "../lib/errors"
@@ -208,9 +211,15 @@ export default function House() {
 		resetDelayMs: 3000,
 		errorResetDelayMs: 4000,
 	}
-	const depositFlow = useTxFlow(flowOpts)
+	// Deposits pay USDC out of the wallet and collects pay it in; a
+	// withdrawal request only moves vault shares, so it needs no USDC.
+	const usdcFlowOpts = { ...flowOpts, needsUsdc: true }
+	const depositFlow = useTxFlow(usdcFlowOpts)
 	const requestFlow = useTxFlow(flowOpts)
-	const collectFlow = useTxFlow(flowOpts)
+	const collectFlow = useTxFlow(usdcFlowOpts)
+	// Real USDC only — see hooks/useTrustline.ts.
+	const { status: trustline } = useTrustline(address)
+	const usdcBlocked = trustlineBlock(trustline) !== null
 	const [cancelDepositError, setCancelDepositError] = useState<string | null>(
 		null,
 	)
@@ -334,7 +343,8 @@ export default function House() {
 
 	// ─── writes ───
 	function handleDeposit() {
-		if (!address || depositAssets <= 0n || insufficientBalance) return
+		if (!address || depositAssets <= 0n || insufficientBalance || usdcBlocked)
+			return
 		void depositFlow.run(async (step) => {
 			step("verifying")
 			// Two-phase LP entry: escrow assets now; the queue-maintenance
@@ -351,8 +361,14 @@ export default function House() {
 		})
 	}
 
-	async function handleCancelDeposit(requestId: bigint) {
+	async function handleCancelDeposit(requestId: bigint, assets: bigint) {
 		if (!address || cancelingDepositId !== null) return
+		// Cancelling refunds the escrowed USDC to the wallet.
+		const block = trustlineBlock(trustline, assets)
+		if (block) {
+			setCancelDepositError(t.trustline.blocked(block, formatUsdc(assets)))
+			return
+		}
 		setCancelingDepositId(requestId)
 		setCancelDepositError(null)
 		try {
@@ -416,7 +432,7 @@ export default function House() {
 				signTransaction: stagedSigner(step, signTransaction),
 			})
 			return { message: t.notify.collected, txHash: txHashOf(sent) }
-		})
+		}, { receives: claimable })
 	}
 
 	return (
@@ -689,6 +705,7 @@ export default function House() {
 							connected &&
 							(depositAssets <= 0n ||
 								insufficientBalance ||
+								usdcBlocked ||
 								networkMismatch)
 						}
 						className="btn-win mt-4 w-full"
@@ -697,6 +714,7 @@ export default function House() {
 						{connected ? t.house.depositCta : t.house.connectWallet}
 					</TransactionButton>
 					<TxProgress state={depositFlow.state} steps={["verifying", "awaiting", "confirming"]} error={depositFlow.error} errorTestId="house-deposit-error" />
+					<TrustlinePointer className="mt-2" />
 					<p className="mt-2 font-body text-meta text-mute">
 						{t.house.depositQueueHint}
 					</p>
@@ -725,11 +743,14 @@ export default function House() {
 										onClick={() =>
 											void handleCancelDeposit(
 												entry.request_id,
+												entry.assets,
 											)
 										}
 										disabled={
 											cancelingDepositId !== null ||
-											networkMismatch
+											networkMismatch ||
+											trustlineBlock(trustline, entry.assets) !==
+												null
 										}
 										className="btn-px btn-ghost btn-sm text-loss"
 									>
@@ -988,13 +1009,18 @@ export default function House() {
 								<TransactionButton
 									state={collectFlow.state}
 									onClick={handleCollect}
-									disabled={!connected || networkMismatch}
+									disabled={
+										!connected ||
+										networkMismatch ||
+										trustlineBlock(trustline, claimable) !== null
+									}
 									className="btn-win mt-3 w-full"
 									data-testid="house-collect"
 								>
 									{t.house.collectCta}
 								</TransactionButton>
 								<TxProgress state={collectFlow.state} steps={["verifying", "awaiting", "confirming"]} error={collectFlow.error} errorTestId="house-collect-error" />
+								<TrustlinePointer receives={claimable} className="mt-2" />
 							</div>
 						) : (
 							<p className="font-board text-[18px] text-mute">

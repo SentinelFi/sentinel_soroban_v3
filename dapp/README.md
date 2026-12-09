@@ -323,6 +323,28 @@ Purchases are refused for visitors the hosting platform places in a blocked loca
 
 To see the blocked state locally, start the API with a simulated location: `npm run dev:api -- --country IR` (optionally `--region 43`). Rules and handlers are covered by `npm run test:geo`.
 
+### USDC trustlines
+
+The settlement asset is one of two things. On testnet it is a contract-only faucet token that any wallet can hold. On mainnet it is real USDC, a classic Stellar asset: a wallet can only hold it after opening a **trustline** to the issuer, which sets aside 0.5 XLM. Without one, a payout claim, a vault collect or a cancelled deposit's refund fails.
+
+Setting `PUBLIC_USDC_ISSUER` (and optionally `PUBLIC_USDC_CODE`, default `USDC`) tells the build the asset is a classic one and switches the handling on:
+
+- the wallet's account and trustline entries are read over Soroban RPC (`src/lib/trustlineChain.ts`), on connect and every 30 seconds;
+- a wallet with no trustline gets a notice in the sticky top bar with an **Add USDC to wallet** button (one change-trust transaction), or the amount of XLM it is short of the reserve;
+- buy, deposit, claim, collect and cancel-deposit are disabled with the reason until the wallet can hold USDC, and a claim or collect is also checked against the trustline's limit;
+- a failed status read never blocks anything: the chain stays the final judge.
+
+A `PUBLIC` build refuses to start without the issuer, and any build refuses an issuer that does not match `PUBLIC_MOCK_USDC_ID` (the asset contract address is derived from code, issuer and network, so the two cannot disagree and both be right). With the issuer unset, none of this runs and no extra network call is made. Rules: `src/lib/trustline.ts`; suite: `npm run test:trustline`.
+
+To see it on testnet, point a local build at any classic testnet asset. The deployed contracts still settle in the faucet token, so this shows the trustline handling only; buys and deposits will not work in this mode. Create `dapp/.env.trustline` (gitignored):
+
+```sh
+PUBLIC_USDC_ISSUER="GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5"   # testnet USDC
+PUBLIC_MOCK_USDC_ID="CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA"  # its asset contract
+```
+
+then run `npm run dev -- --mode trustline` and connect a testnet wallet that has no USDC trustline.
+
 ### Plan caveat
 
 The 5-minute schedules (`settle`, `queue`) and `maxDuration: 300` require **Vercel Pro** — the Hobby plan only allows daily-granularity crons and shorter function durations. On Hobby, keep `vercel.json` crons for `authorize`/`fetcher`/`classify`/`agent`/`ttl` reduced to daily or remove them, and drive the endpoints with an external pinger (GitHub Actions schedule, cron-job.org, UptimeRobot, …) that curls each endpoint with the Bearer `CRON_SECRET` header.

@@ -23,6 +23,9 @@ import { useFlightSchedules } from "../hooks/useFlightSchedules"
 import { compactUsdc, localDate, localHm } from "../lib/format"
 import { coveredLocalDate, hhmmStr, zonedDate } from "../lib/flightDates"
 import { stagedSigner, useTxFlow } from "../hooks/useTxFlow"
+import { useTrustline } from "../hooks/useTrustline"
+import { trustlineBlock } from "../lib/trustline"
+import { TrustlineInline } from "../components/TrustlineNotice"
 import { connectWallet } from "../util/wallet"
 import { txHashOf } from "../lib/utils"
 import { PixelArt } from "../components/PixelArt"
@@ -530,6 +533,7 @@ function BetSlip({
 	const [authDepIso, setAuthDepIso] = useState<string | null>(null)
 	const flow = useTxFlow({
 		invalidateKeys: [["controller"], ["usdc"]],
+		needsUsdc: true,
 		// errors also go to a sticky toast — the inline stepper resets
 		// itself, and users need time to read/copy what went wrong
 		notifyError: true,
@@ -671,12 +675,19 @@ function BetSlip({
 		premium !== undefined &&
 		usdcBalance < premium
 
+	// Real USDC only: a wallet with no trustline cannot hold USDC at all, so
+	// its balance reads zero. Name the actual cause (with the fix) rather
+	// than "not enough USDC".
+	const { status: trustline } = useTrustline(address)
+	const usdcBlocked = trustlineBlock(trustline) !== null
+
 	const placeBet = () => {
 		if (
 			!address ||
 			!flightDate ||
 			whitelistBlocked ||
 			routeUnavailable ||
+			usdcBlocked ||
 			insufficientUsdc
 		)
 			return
@@ -887,6 +898,9 @@ function BetSlip({
 					</div>
 				</div>
 
+				{/* the slip covers the top bar, so the fix is offered here too */}
+				<TrustlineInline />
+
 				<TransactionButton
 					state={flow.state}
 					onClick={placeBet}
@@ -896,14 +910,17 @@ function BetSlip({
 						whitelistBlocked ||
 						networkMismatch ||
 						routeUnavailable ||
+						usdcBlocked ||
 						insufficientUsdc
 					}
 					title={
 						address && !flightDate
 							? t.slip.pickDateHint
-							: insufficientUsdc
-								? t.slip.insufficientPrompt
-								: undefined
+							: usdcBlocked
+								? t.trustline.title
+								: insufficientUsdc
+									? t.slip.insufficientPrompt
+									: undefined
 					}
 					className="btn-loss w-full"
 					data-testid="betslip-buy"
@@ -928,7 +945,10 @@ function BetSlip({
 						{t.slip.unavailablePrompt}
 					</p>
 				)}
-				{insufficientUsdc && flow.state === "idle" && !routeUnavailable && (
+				{insufficientUsdc &&
+					!usdcBlocked &&
+					flow.state === "idle" &&
+					!routeUnavailable && (
 					<p
 						data-testid="betslip-insufficient"
 						className="font-body text-meta text-loss"

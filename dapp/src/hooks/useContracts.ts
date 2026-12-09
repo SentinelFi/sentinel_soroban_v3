@@ -21,6 +21,9 @@ import governanceClient from "../contracts/governance_module"
 import oracleClient from "../contracts/oracle_aggregator"
 import riskVaultClient from "../contracts/risk_vault"
 import mockUsdcClient from "../contracts/mock_usdc"
+import { USDC_CLASSIC_ASSET } from "../contracts/asset"
+import { readTrustlineStatus } from "../lib/trustlineChain"
+import { trustlineRpc } from "./useTrustline"
 import flightPoolManagerClient from "../contracts/flight_pool_manager"
 import { CANDIDATE_ROUTES } from "../config/routes"
 import { apiFetch } from "../util/apiFetch"
@@ -744,8 +747,26 @@ export function useUsdcBalance(address: string | undefined) {
 		queryKey: ["usdc", "balance", address],
 		queryFn: async () => {
 			if (!address) return 0n
-			const tx = await mockUsdcClient.balance({ account: address })
-			return tx.result
+			try {
+				const tx = await mockUsdcClient.balance({ account: address })
+				return tx.result
+			} catch (err) {
+				// Real USDC only: the asset contract refuses a balance query
+				// for a wallet with no trustline (or no account) instead of
+				// answering zero. That is a known state, not a failed read —
+				// show 0.00 and let the trustline notice explain it.
+				const asset = USDC_CLASSIC_ASSET
+				if (!asset) throw err
+				const status = await readTrustlineStatus(
+					trustlineRpc(),
+					asset,
+					address,
+				).catch(() => undefined)
+				if (status?.kind === "missing" || status?.kind === "unfunded") {
+					return 0n
+				}
+				throw err
+			}
 		},
 		enabled: !!address,
 		refetchInterval: 15_000,
